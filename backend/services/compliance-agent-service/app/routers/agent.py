@@ -16,8 +16,8 @@ from vora_shared.ids import new_id
 from vora_shared.models import (
     AgentPrompt,
     DeploymentDocument,
-    EvidenceOutput,
     UploadedFile,
+    DeploymentComplianceAnalysis,
 )
 from vora_shared.responses import error, success
 
@@ -110,13 +110,6 @@ def _uploaded_to_dict(row: UploadedFile) -> dict[str, Any]:
     }
 
 
-def _evidence_to_dict(row: EvidenceOutput) -> dict[str, Any]:
-    output = dict(row.output or {})
-    if "control_id" not in output and row.control_id:
-        output["control_id"] = row.control_id
-    output.setdefault("id", row.id)
-    return output
-
 
 @router.get("/agents")
 async def list_agents():
@@ -156,21 +149,50 @@ async def list_uploads():
         return error(str(exc), 500)
 
 
+def _format_control_item(item: dict[str, Any]) -> dict[str, Any]:
+    """Ensure control_id is strictly the first key in the control dictionary."""
+    if not isinstance(item, dict):
+        return item
+    return {
+        "control_id": item.get("control_id"),
+        "records": item.get("records", []),
+    }
+
+
+def _format_analysis_data(data_list: list) -> list:
+    return [_format_control_item(item) for item in (data_list or [])]
+
+
 @router.get("/output")
 async def get_all_output():
     try:
-        logger.info("[GET-OUTPUT] Fetching all evidence outputs")
+        logger.info("[GET-OUTPUT] Fetching all deployment compliance analysis results")
         async with session_scope() as session:
             rows = (
-                (await session.execute(select(EvidenceOutput).order_by(EvidenceOutput.createdAt.desc())))
+                (await session.execute(select(DeploymentComplianceAnalysis).order_by(DeploymentComplianceAnalysis.createdAt.desc())))
                 .scalars()
                 .all()
             )
-            data = [_evidence_to_dict(r) for r in rows]
-        logger.info(f"[GET-OUTPUT] Retrieved {len(data)} evidence documents")
+            # Transform to API format - return analysis_results directly as per your expected format
+            data = []
+            for r in rows:
+                analysis_data = _format_analysis_data(r.analysis_results.get("data", []))
+                if analysis_data:
+                    data.append({
+                        "id": r.id,
+                        "deployment_document_id": r.deployment_document_id,
+                        "data": analysis_data,
+                        "total_controls": r.analysis_results.get("total_controls", len(analysis_data)),
+                        "total_mapped_dps": r.analysis_results.get("total_mapped_dps", sum(len(item.get("records", [])) for item in analysis_data)),
+                        "total_sections": r.analysis_results.get("total_sections", 1),
+                        "status": r.analysis_results.get("status", "processed"),
+                        "processed_at": r.analysis_results.get("processed_at") or (r.updatedAt.isoformat() if r.updatedAt else None),
+                    })
+            
+        logger.info(f"[GET-OUTPUT] Retrieved {len(data)} deployment compliance analyses")
         return success(
-            message=f"Returned {len(data)} evidence documents",
-            data={"total_files": len(data), "data": data},
+            message=f"Returned {len(data)} deployment compliance analyses",
+            data={"total": len(data), "data": data},
         )
     except Exception as exc:
         logger.exception("[GET-OUTPUT] Error")
@@ -178,46 +200,68 @@ async def get_all_output():
         return error(str(exc), 500)
 
 
+
 @router.get("/output/by-document")
 async def get_output_by_document():
-    """Get compliance results grouped by document (file). Each file with all its 93 controls."""
+    """Get compliance results grouped by deployment document. Each document with all its controls."""
     try:
-        logger.info("[GET-OUTPUT-BY-DOC] Fetching evidence outputs grouped by document")
+        logger.info("[GET-OUTPUT-BY-DOC] Fetching compliance analyses grouped by deployment document")
         async with session_scope() as session:
             rows = (
-                (await session.execute(select(EvidenceOutput).order_by(EvidenceOutput.createdAt.desc())))
+                (await session.execute(select(DeploymentComplianceAnalysis).order_by(DeploymentComplianceAnalysis.createdAt.desc())))
                 .scalars()
                 .all()
             )
 
-            # Group by document_uuid
+            # Group by deployment_document_id and merge analysis_results
             grouped = {}
             for row in rows:
-                output = row.output or {}
-                doc_uuid = output.get("document_uuid", "unknown")
-                filename = output.get("filename", "unknown")
-
-                if doc_uuid not in grouped:
-                    grouped[doc_uuid] = {
-                        "document_uuid": doc_uuid,
-                        "filename": filename,
-                        "frameworkCode": output.get("frameworkCode"),
-                        "frameworkName": output.get("frameworkName"),
-                        "frameworkVersion": output.get("frameworkVersion"),
-                        "user_id": output.get("user_id"),
-                        # "tenantId": output.get("tenantId"),
-                        "controls": [],
+                doc_id = row.deployment_document_id
+                
+                if doc_id not in grouped:
+                    # Create initial structure with totals
+                    analysis_data = _format_analysis_data(row.analysis_results.get("data", []))
+                    grouped[doc_id] = {
+                        "deployment_document_id": doc_id,
+                        "deployment_framework_id": row.deployment_framework_id,
+                        "deployment_framework_version": row.deployment_framework_version,
+                        "framework_name": row.framework_name,
+                        "framework_version": row.framework_version,
+                        "assignment_framework_id": row.assignment_framework_id,
+                        "data": analysis_data,
+                        "total_controls": row.analysis_results.get("total_controls", len(analysis_data)),
+                        "total_mapped_dps": row.analysis_results.get("total_mapped_dps", sum(len(item.get("records", [])) for item in analysis_data)),
+                        "total_sections": row.analysis_results.get("total_sections", 1),
+                        "status": row.analysis_results.get("status", "processed"),
+                        "processed_at": row.analysis_results.get("processed_at") or (row.updatedAt.isoformat() if row.updatedAt else None),
                     }
-
-                # Add this control to the document group
-                grouped[doc_uuid]["controls"].append({"control_id": row.control_id, "output": output})
+                else:
+                    # Merge analysis data
+                    existing_data = grouped[doc_id].get("data", [])
+                    new_data = _format_analysis_data(row.analysis_results.get("data", []))
+                    
+                    # Add unique controls from new_data
+                    existing_control_ids = {item.get("control_id") for item in existing_data}
+                    for control_item in new_data:
+                        if control_item.get("control_id") not in existing_control_ids:
+                            existing_data.append(control_item)
+                            existing_control_ids.add(control_item.get("control_id"))
+                    
+                    # Update totals
+                    grouped[doc_id]["data"] = existing_data
+                    grouped[doc_id]["total_controls"] = len(existing_data)
+                    grouped[doc_id]["total_mapped_dps"] = sum(len(item.get("records", [])) for item in existing_data)
+                    # Keep the latest processed_at
+                    new_processed_at = row.analysis_results.get("processed_at") or (row.updatedAt.isoformat() if row.updatedAt else None)
+                    if new_processed_at:
+                        grouped[doc_id]["processed_at"] = new_processed_at
 
             # Convert to list
             documents = list(grouped.values())
-            logger.info(f"[GET-OUTPUT-BY-DOC] Grouped {len(rows)} controls into {len(documents)} documents")
+            logger.info(f"[GET-OUTPUT-BY-DOC] Retrieved {len(rows)} compliance analyses grouped into {len(documents)} documents")
 
             return success(
-                message=f"Returned {len(documents)} documents with their compliance results",
+                message=f"Returned {len(documents)} documents with their compliance analyses",
                 data={"total_documents": len(documents), "documents": documents},
             )
     except Exception as exc:
@@ -225,40 +269,61 @@ async def get_output_by_document():
         return error(str(exc), 500)
 
 
-async def _find_evidence_by_control_in_jsonb(session, control_id: str):
-    all_rows = (await session.execute(select(EvidenceOutput))).scalars().all()
-    for candidate in all_rows:
-        output = candidate.output or {}
-        for fv in output.get("fileVersions") or []:
-            data = (fv or {}).get("data") or {}
-            if control_id in data:
-                return candidate
-    return None
-
 
 @router.get("/output/{control_id}")
-async def get_output_by_control(control_id: str):
+async def get_output_by_control(control_id: str, deployment_document_id: str | None = None):
+    """Get compliance analysis for a specific control.
+    
+    Optionally filter by deployment_document_id if provided.
+    """
     try:
-        logger.info(f"[GET-OUTPUT-CONTROL] Fetching output for control | control_id={control_id}")
+        logger.info(f"[GET-OUTPUT-CONTROL] Fetching compliance analysis | control_id={control_id} | deployment_document_id={deployment_document_id}")
         async with session_scope() as session:
-            row = (
-                await session.execute(
-                    select(EvidenceOutput).where(EvidenceOutput.control_id == control_id).limit(1)
-                )
-            ).scalar_one_or_none()
-            if not row:
-                row = await _find_evidence_by_control_in_jsonb(session, control_id)
-            if not row:
-                logger.warning(f"[GET-OUTPUT-CONTROL] No evidence found | control_id={control_id}")
-                return error(f"No evidence found for control '{control_id}'", 404)
-            logger.info(f"[GET-OUTPUT-CONTROL] Found evidence | control_id={control_id}")
+            # Query DeploymentComplianceAnalysis table
+            query = select(DeploymentComplianceAnalysis)
+            
+            # Filter by control_id from analysis_results
+            rows = (await session.execute(query)).scalars().all()
+            
+            # Filter results where control_id appears in analysis_results.data
+            matching_rows = []
+            for row in rows:
+                analysis_data = row.analysis_results.get("data", [])
+                for control_data in analysis_data:
+                    if control_data.get("control_id") == control_id:
+                        # If deployment_document_id provided, filter by it
+                        if deployment_document_id and row.deployment_document_id != deployment_document_id:
+                            continue
+                        matching_rows.append(row)
+                        break
+            
+            if not matching_rows:
+                logger.warning(f"[GET-OUTPUT-CONTROL] No analysis found | control_id={control_id}")
+                return error(f"No compliance analysis found for control '{control_id}'", 404)
+            
+            # Return first match or all matches
+            result_row = matching_rows[0]
+            logger.info(f"[GET-OUTPUT-CONTROL] Found analysis | control_id={control_id}")
+            
             return success(
-                message=f"Found evidence for control '{control_id}'",
-                data=_evidence_to_dict(row),
+                message=f"Found compliance analysis for control '{control_id}'",
+                data={
+                    "id": result_row.id,
+                    "deployment_document_id": result_row.deployment_document_id,
+                    "deployment_framework_id": result_row.deployment_framework_id,
+                    "deployment_framework_version": result_row.deployment_framework_version,
+                    "framework_name": result_row.framework_name,
+                    "framework_version": result_row.framework_version,
+                    "assignment_framework_id": result_row.assignment_framework_id,
+                    "analysis_results": {
+                        **result_row.analysis_results,
+                        "data": _format_analysis_data(result_row.analysis_results.get("data", [])),
+                    },
+                    "processed_at": result_row.updatedAt.isoformat() if result_row.updatedAt else None,
+                },
             )
     except Exception as exc:
         logger.exception(f"[GET-OUTPUT-CONTROL] Error for control {control_id}")
-        logger.exception("GET /output/%s failed", control_id)
         return error(str(exc), 500)
 
 
@@ -277,13 +342,13 @@ async def status():
     try:
         async with session_scope() as session:
             compliance_count = (
-                await session.execute(select(func.count()).select_from(EvidenceOutput))
+                await session.execute(select(func.count()).select_from(DeploymentComplianceAnalysis))
             ).scalar_one()
             uploaded_count = (
                 await session.execute(select(func.count()).select_from(UploadedFile))
             ).scalar_one()
         logger.info(
-            f"[STATUS] Database counts | compliance_records={compliance_count} | uploaded_files={uploaded_count}"
+            f"[STATUS] Database counts | deployment_compliance_analyses={compliance_count} | uploaded_files={uploaded_count}"
         )
     except Exception:
         logger.exception("[STATUS] Database counts query failed")

@@ -10,6 +10,7 @@ from typing import Any
 
 from sentence_transformers import SentenceTransformer, util
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm.attributes import flag_modified
 from vora_shared.config import get_settings
 from vora_shared.database import session_scope
@@ -18,9 +19,9 @@ from vora_shared.models import (
     DeploymentDocument,
     DeploymentFramework,
     DocumentExtraction,
-    EvidenceOutput,
     FrameworkAssignment,
     UploadedFile,
+    DeploymentComplianceAnalysis,
 )
 
 logger = logging.getLogger(__name__)
@@ -573,66 +574,81 @@ async def _evaluate_dp(dp, control, agent_name, context, config, dd, file_path):
     )
     return {
         "dp_id": dp_id,
-        "deployment_point": dp_text,
-        "file": dd.document.get("originalFileName") or os.path.basename(file_path or "document"),
         "file_id": dd.document.get("fileId") or "N/A",
-        "match_percentage": f"{similarity}%",
-        "similarity_score": similarity,
-        "compliance_status": status,
+        "agent_name": agent_name,
         "llm_analysis": {
-            "agent_name": agent_name,
-            "relevant": relevant,
             "reason": reason,
+            "relevant": relevant,
+            "agent_name": agent_name,
             "confidence": confidence,
             "recommendation": recommendation,
         },
-        "agent_name": agent_name,
-        "timestamp": datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S UTC"),
+        "deployment_point": dp_text,
+        "match_percentage": f"{similarity}%",
+        "similarity_score": similarity,
+        "compliance_status": status,
     }
 
 
-async def _save_control(session, control, records, dd, fa, file_hash, file_path):
-    control_id = control.get("id")
-    filename = dd.document.get("originalFileName") or os.path.basename(file_path or "document")
-    output = {
-        "document_uuid": dd.id,
-        "filename": filename,
-        "frameworkCode": fa.frameworkCode,
-        "frameworkName": fa.frameworkName,
-        "frameworkVersion": fa.frameworkVersion,
-        "fileVersions": [
-            {
-                "fileVersion": fa.frameworkVersion or "1.0.0",
-                "status": "processed",
-                "processed_at": datetime.now(UTC).isoformat(),
-                "data": {
-                    str(control_id): {
-                        "control_id": control_id,
-                        "records": records,
-                        "document_source": filename,
-                        "file_hash": file_hash,
-                    }
-                },
-            }
-        ],
+def _build_final_analysis(all_control_results: list, total_sections_count: int) -> dict:
+    """Build complete analysis_results JSON from all evaluated controls."""
+    data = [
+        {"control_id": ctrl.get("id"), "records": records}
+        for ctrl, records in all_control_results
+        if records
+    ]
+    return {
+        "data": data,
+        "total_controls": len(data),
+        "total_mapped_dps": sum(len(item["records"]) for item in data),
+        "total_sections": total_sections_count,
+        "status": "processed",
+        "processed_at": datetime.now(UTC).isoformat(),
     }
-    key = f"{control_id}#{dd.id}"
-    existing = (
-        await session.execute(select(EvidenceOutput).where(EvidenceOutput.control_id == key).limit(1))
-    ).scalar_one_or_none()
-    if existing:
-        existing.output = output
-        flag_modified(existing, "output")
-    else:
-        session.add(EvidenceOutput(id=new_id(), control_id=key, output=output))
-    await session.commit()
+
+
+async def _upsert_compliance_analysis(session, dd, fa, df, analysis_results: dict) -> None:
+    """
+    Atomic upsert — guaranteed ONE record per (deployment_document_id, assignment_framework_id).
+    INSERT on first run, UPDATE on re-run. No duplicates possible.
+    NOTE: caller handles session.commit().
+    """
+    now = datetime.now(UTC)
+    fw_ver = df.frameworkVersion or df.currentPackageVersion or "1.0.0"
+    stmt = (
+        pg_insert(DeploymentComplianceAnalysis)
+        .values(
+            id=new_id(),
+            deployment_document_id=dd.id,
+            deployment_framework_id=dd.deploymentFrameworkId,
+            deployment_framework_version=fw_ver,
+            framework_name=df.frameworkName,
+            framework_version=fa.frameworkVersion,
+            assignment_framework_id=fa.id,
+            analysis_results=analysis_results,
+            createdAt=now,
+            updatedAt=now,
+        )
+        .on_conflict_do_update(
+            constraint="uq_dca_doc_assignment",
+            set_={
+                "deployment_framework_version": fw_ver,
+                "analysis_results": analysis_results,
+                "updatedAt": now,
+            },
+        )
+    )
+    await session.execute(stmt)
     logger.info(
-        f"[COMPLIANCE-TASK] [DATABASE-SAVE] Saved compliance output successfully for Control: {control_id} ({len(records)} records)"
+        f"[COMPLIANCE-TASK] [DATABASE-SAVE] Upserted: dd_id={dd.id} | "
+        f"controls={analysis_results['total_controls']} | dps={analysis_results['total_mapped_dps']}"
     )
 
 
-async def _process_control(control, sem, context, config, dd, fa):
-    async with sem, session_scope() as session:
+
+async def _process_control(control, sem, context, config, dd, fa, df, total_controls_count, total_dps_count, total_sections_count):
+    """Evaluate a single control and return (control, records) — no DB writes here."""
+    async with sem:
         control_id, dps = control.get("id"), control.get("deployment_points") or []
         logger.info(
             f"[COMPLIANCE-TASK] [CONTROL-START] Evaluating Control: {control_id} - '{control.get('name')}' | Total Target DPs: {len(dps)}"
@@ -641,15 +657,15 @@ async def _process_control(control, sem, context, config, dd, fa):
             logger.warning(
                 f"[COMPLIANCE-TASK] [CONTROL-SKIP] Skipping {control_id} - No deployment points configured."
             )
-            return
+            return control, []
         agent = get_agent_name_for_control(control_id, fa.frameworkCode)
         logger.info(f"[COMPLIANCE-TASK] [CONTROL-AGENT] Mapped to Agent: '{agent}'")
         results = await asyncio.gather(
             *(_evaluate_dp(dp, control, agent, context, config, dd, context[3]) for dp in dps)
         )
-        await _save_control(
-            session, control, [item for item in results if item], dd, fa, context[0], context[3]
-        )
+        records = [item for item in results if item]
+        logger.info(f"[COMPLIANCE-TASK] [DATABASE-SAVE] Saved Control: {control_id} with {len(records)} DPs")
+        return control, records
 
 
 async def _mark_uploaded_file(file_id: str | None) -> None:
@@ -700,10 +716,26 @@ async def _run_compliance_evaluation(dd_id: str) -> None:
             sections = file_version.get("aiExtraction") or []
             sem = asyncio.Semaphore(10)
             controls = [control for section in sections for control in section.get("controls") or []]
+            
+            # Calculate totals
+            total_controls_count = len(controls)
+            total_dps_count = sum(len(control.get("deployment_points") or []) for control in controls)
+            total_sections_count = len(sections)
+            
+            logger.info(f"[COMPLIANCE-TASK] Totals - Controls: {total_controls_count}, DPs: {total_dps_count}, Sections: {total_sections_count}")
             logger.info(f"[COMPLIANCE-TASK] Spawning parallel evaluation tasks for {len(controls)} controls.")
-            await asyncio.gather(
-                *(_process_control(control, sem, context, config, dd, fa) for control in controls)
+            control_results = await asyncio.gather(
+                *(_process_control(control, sem, context, config, dd, fa, df, total_controls_count, total_dps_count, total_sections_count) for control in controls)
             )
+
+            # Single upsert — one record per (dd_id, assignment_framework_id), no duplicates possible
+            analysis_results = _build_final_analysis(
+                [r for r in control_results if r is not None],
+                total_sections_count,
+            )
+            await _upsert_compliance_analysis(session, dd, fa, df, analysis_results)
+            await session.commit()
+            logger.info("[COMPLIANCE-TASK] All controls committed to database successfully.")
             await _mark_uploaded_file(dd.document.get("fileId"))
             logger.info(f"[COMPLIANCE-TASK] Compliance evaluation completed successfully for dd_id: {dd_id}")
     except Exception:

@@ -1176,11 +1176,21 @@ async def _save_deployment_document_extraction(
             await session.flush()
             await session.commit()
             logger.info("[DD-EXTRACT] Saved to document_extractions table")
+    
+    # Trigger compliance agent from environment config
     try:
         import httpx
-
+        from vora_shared.config import get_settings
+        
+        settings = get_settings()
+        compliance_agent_base = settings.compliance_agent_api_base or "http://localhost:7008/api/compliance-agent"
+        compliance_agent_url = f"{compliance_agent_base}/evaluate/{dd_id}"
+        
+        logger.info(f"[DD-EXTRACT] Triggering compliance agent at: {compliance_agent_url}")
+        
         async with httpx.AsyncClient(timeout=60.0) as client:
-            response = await client.post(f"http://localhost:7008/api/compliance-agent/evaluate/{dd_id}")
+            response = await client.post(compliance_agent_url)
+        
         if response.status_code in (200, 201, 202):
             logger.info(f"[DD-EXTRACT] Triggered compliance agent for dd_id: {dd_id}")
         else:

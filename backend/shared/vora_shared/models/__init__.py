@@ -2,8 +2,8 @@
 
 from vora_shared.models.ai_tables import (
     AgentPrompt,
-    EvidenceOutput,
     UploadedFile,
+    DeploymentComplianceAnalysis,
 )
 from vora_shared.models.customer import (
     AddressBlock,
@@ -72,7 +72,6 @@ __all__ = [
     "DeploymentFramework",
     "DeploymentPackageMerge",
     "DocumentExtraction",
-    "EvidenceOutput",
     "ExpertReview",
     "ExtractionControlItem",
     "ExtractionControls",

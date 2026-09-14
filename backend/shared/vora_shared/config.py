@@ -23,6 +23,7 @@ class Settings(BaseSettings):
     email_from: str = ""
     openai_api_key: str = ""
     compliance_api_base: str = ""
+    compliance_agent_api_base: str = "http://localhost:7008/api/compliance-agent"
     compliance_model_name: str = "gpt-4o-mini"
     allowed_extensions: str = "pdf,doc,docx"
     max_file_size: float = 10.0
