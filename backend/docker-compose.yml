@@ -1,0 +1,192 @@
+# Backend stack: Postgres + Alembic migration + 10 FastAPI services.
+#
+# Each service has its own image (vora-<service>:latest, see Dockerfile).
+# Environment, loaded in this order (later files win):
+#   services/<service>/.env   SERVICE_NAME, PORT
+#   shared/.env               everything else: DATABASE_URL, keys, URLs
+# Host port mappings use the same PORT values, exported by deploy/ports.sh into
+# deploy/.ports.env. Always deploy through the scripts, which pass the env files:
+#   sh deploy/up.sh <tag> [service ...]          (CI, or inside docker:cli)
+#   .\deploy\deploy-service.ps1 [service ...]    (Windows, by hand)
+#
+# Joins the external "vora-shared-network" so gateway and frontend
+# (deployed from their own repos) can reach the services by container name.
+name: vora-backend
+
+x-app: &app
+  restart: unless-stopped
+  volumes:
+    - uploads:/app/shared/uploads
+    - model-cache:/app/.cache
+    # One activity log for all services: services write activity.jsonl
+    # (vora_shared.activity_logger) and the dashboard reads it. A folder per
+    # container would leave the dashboard's copy empty and lose it on redeploy.
+    - activity-logs:/app/shared/logs
+  networks: [vora]
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+x-service: &service
+  <<: *app
+  depends_on:
+    migrate:
+      condition: service_completed_successfully
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: vora-postgres
+    restart: unless-stopped
+    # User, password and database name come from DATABASE_URL in shared/.env
+    # (postgresql+asyncpg://USER:PASSWORD@host:port/DB). Postgres only uses them
+    # when it creates a new, empty database.
+    env_file: [ shared/.env, { path: deploy/.secrets.env, required: false } ]
+    entrypoint:
+      - sh
+      - -c
+      - |
+        creds=$$(printf '%s' "$$DATABASE_URL" | sed -n 's#^[^:]*://\([^:]*\):\([^@]*\)@[^/]*/\([^?]*\).*#\1\n\2\n\3#p')
+        [ -n "$$creds" ] || { echo "DATABASE_URL in shared/.env is not postgresql://user:password@host/db" >&2; exit 1; }
+        export POSTGRES_USER="$$(printf '%s\n' "$$creds" | sed -n 1p)"
+        export POSTGRES_PASSWORD="$$(printf '%s\n' "$$creds" | sed -n 2p)"
+        export POSTGRES_DB="$$(printf '%s\n' "$$creds" | sed -n 3p)"
+        exec docker-entrypoint.sh postgres
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      # Reachable from the office network for pgAdmin on other machines
+      # (strong password; Windows Firewall limits who can connect).
+      # Set POSTGRES_BIND=127.0.0.1 to allow this machine only.
+      - "${POSTGRES_BIND:-0.0.0.0}:5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 5432"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks: [vora]
+
+  migrate:
+    <<: *app
+    image: vora-backend-base:latest
+    container_name: vora-migrate
+    restart: "no"
+    working_dir: /app/shared
+    command: ["alembic", "upgrade", "head"]
+    env_file: [ shared/.env, { path: deploy/.secrets.env, required: false } ]
+    healthcheck:
+      disable: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # Service order/ports: see each services/<name>/.env (PORT=...)
+  # Host ports are bound to SERVICES_BIND (default 0.0.0.0 = reachable on the LAN), so each
+  # service's Swagger opens at http://<machine-ip>:<PORT>/docs. Set SERVICES_BIND=127.0.0.1
+  # to allow this machine only.
+
+  authentication-service:
+    <<: *service
+    image: vora-authentication-service:latest
+    container_name: vora-authentication-service
+    env_file: [ services/authentication-service/.env, shared/.env, { path: deploy/.secrets.env, required: false } ]
+    ports: [ "${SERVICES_BIND:-0.0.0.0}:${AUTHENTICATION_SERVICE_PORT:?run deploy/ports.sh}:${AUTHENTICATION_SERVICE_PORT}" ]
+
+  profile-service:
+    <<: *service
+    image: vora-profile-service:latest
+    container_name: vora-profile-service
+    env_file: [ services/profile-service/.env, shared/.env, { path: deploy/.secrets.env, required: false } ]
+    ports: [ "${SERVICES_BIND:-0.0.0.0}:${PROFILE_SERVICE_PORT:?run deploy/ports.sh}:${PROFILE_SERVICE_PORT}" ]
+
+  dashboard-service:
+    <<: *service
+    image: vora-dashboard-service:latest
+    container_name: vora-dashboard-service
+    env_file: [ services/dashboard-service/.env, shared/.env, { path: deploy/.secrets.env, required: false } ]
+    ports: [ "${SERVICES_BIND:-0.0.0.0}:${DASHBOARD_SERVICE_PORT:?run deploy/ports.sh}:${DASHBOARD_SERVICE_PORT}" ]
+
+  framework-category-service:
+    <<: *service
+    image: vora-framework-category-service:latest
+    container_name: vora-framework-category-service
+    env_file: [ services/framework-category-service/.env, shared/.env, { path: deploy/.secrets.env, required: false } ]
+    ports: [ "${SERVICES_BIND:-0.0.0.0}:${FRAMEWORK_CATEGORY_SERVICE_PORT:?run deploy/ports.sh}:${FRAMEWORK_CATEGORY_SERVICE_PORT}" ]
+
+  framework-service:
+    <<: *service
+    image: vora-framework-service:latest
+    container_name: vora-framework-service
+    env_file: [ services/framework-service/.env, shared/.env, { path: deploy/.secrets.env, required: false } ]
+    ports: [ "${SERVICES_BIND:-0.0.0.0}:${FRAMEWORK_SERVICE_PORT:?run deploy/ports.sh}:${FRAMEWORK_SERVICE_PORT}" ]
+
+  deployment-framework-service:
+    <<: *service
+    image: vora-deployment-framework-service:latest
+    container_name: vora-deployment-framework-service
+    env_file: [ services/deployment-framework-service/.env, shared/.env, { path: deploy/.secrets.env, required: false } ]
+    ports: [ "${SERVICES_BIND:-0.0.0.0}:${DEPLOYMENT_FRAMEWORK_SERVICE_PORT:?run deploy/ports.sh}:${DEPLOYMENT_FRAMEWORK_SERVICE_PORT}" ]
+
+  extract-controls-service:
+    <<: *service
+    image: vora-extract-controls-service:latest
+    container_name: vora-extract-controls-service
+    env_file: [ services/extract-controls-service/.env, shared/.env, { path: deploy/.secrets.env, required: false } ]
+    ports: [ "${SERVICES_BIND:-0.0.0.0}:${EXTRACT_CONTROLS_SERVICE_PORT:?run deploy/ports.sh}:${EXTRACT_CONTROLS_SERVICE_PORT}" ]
+
+  compliance-agent-service:
+    <<: *service
+    image: vora-compliance-agent-service:latest
+    container_name: vora-compliance-agent-service
+    env_file: [ services/compliance-agent-service/.env, shared/.env, { path: deploy/.secrets.env, required: false } ]
+    ports: [ "${SERVICES_BIND:-0.0.0.0}:${COMPLIANCE_AGENT_SERVICE_PORT:?run deploy/ports.sh}:${COMPLIANCE_AGENT_SERVICE_PORT}" ]
+
+  ai-analysis-service:
+    <<: *service
+    image: vora-ai-analysis-service:latest
+    container_name: vora-ai-analysis-service
+    env_file: [ services/ai-analysis-service/.env, shared/.env, { path: deploy/.secrets.env, required: false } ]
+    ports: [ "${SERVICES_BIND:-0.0.0.0}:${AI_ANALYSIS_SERVICE_PORT:?run deploy/ports.sh}:${AI_ANALYSIS_SERVICE_PORT}" ]
+
+  evidence-collector-service:
+    <<: *service
+    image: vora-evidence-collector-service:latest
+    container_name: vora-evidence-collector-service
+    env_file: [ services/evidence-collector-service/.env, shared/.env, { path: deploy/.secrets.env, required: false } ]
+    volumes:
+      - uploads:/app/shared/uploads
+      - model-cache:/app/.cache
+      - activity-logs:/app/shared/logs
+      # "local" source documents for the collector: deployment points store paths
+      # like C:\...\docs\Frameworks\ISO 27001, which the collector re-anchors under
+      # /docs. On the deploy machine this is the project's docs folder
+      # (C:\Users\hardw\Desktop\Vora server\vora-react-fastapi\docs), so files
+      # added there are collected on the next scheduler run - no copy, no restart.
+      # Read-only: the service cannot change or delete the documents.
+      - type: bind
+        source: ${VORA_DOCS_DIR:-/run/desktop/mnt/host/c/Users/hardw/Desktop/Vora server/vora-react-fastapi/docs}
+        target: /docs
+        read_only: true
+    ports: [ "${SERVICES_BIND:-0.0.0.0}:${EVIDENCE_COLLECTOR_SERVICE_PORT:?run deploy/ports.sh}:${EVIDENCE_COLLECTOR_SERVICE_PORT}" ]
+
+  notification-service:
+    <<: *service
+    image: vora-notification-service:latest
+    container_name: vora-notification-service
+    env_file: [ services/notification-service/.env, shared/.env, { path: deploy/.secrets.env, required: false } ]
+    ports: [ "${SERVICES_BIND:-0.0.0.0}:${NOTIFICATION_SERVICE_PORT:?run deploy/ports.sh}:${NOTIFICATION_SERVICE_PORT}" ]
+
+volumes:
+  pgdata:
+    name: vora-pgdata
+  uploads:
+    name: vora-uploads
+  model-cache:
+    name: vora-model-cache
+  activity-logs:
+    name: vora-activity-logs
+
+networks:
+  vora:
+    name: vora-shared-network
+    external: true

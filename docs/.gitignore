@@ -1,0 +1,31 @@
+# ============================================
+# Documentation
+# ============================================
+
+# Build artifacts
+_build/
+dist/
+build/
+*.egg-info/
+
+# Temporary files
+*.tmp
+*.bak
+.DS_Store
+
+# IDE
+.vscode/
+!.vscode/settings.json
+.idea/
+
+# Logs
+logs/
+*.log
+
+# Environment
+.env
+.env.local
+
+
+db-context/db_data.json
+db-context/schema.sql

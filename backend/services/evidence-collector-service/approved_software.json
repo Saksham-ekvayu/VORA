@@ -1,0 +1,4 @@
+{
+  "_comment": "A.8.19 approved-software policy. name/publisher are case-insensitive wildcard patterns; an entry may give either or both (both must match). While 'approved' is empty, approval is reported as unknown (null) instead of flagging every installed package. Example entries: {\"name\": \"Google Chrome*\", \"publisher\": \"Google*\"}, {\"name\": \"7-Zip*\"}. On Linux, 'name' is the dpkg package name and 'publisher' the maintainer.",
+  "approved": []
+}

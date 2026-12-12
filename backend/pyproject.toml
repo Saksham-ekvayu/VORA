@@ -1,0 +1,63 @@
+[tool.black]
+line-length = 110
+target-version = ['py313']
+include = '\.pyi?$'
+
+[tool.isort]
+profile = "black"
+line_length = 110
+multi_line_output = 3
+known_first_party = ["alembic", "app", "tests"]
+known_third_party = ["vora_shared"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py313"
+cache-dir = ".ruff_cache"
+
+[tool.ruff.lint]
+ignore = ["I"]
+
+[tool.ruff.lint.per-file-ignores]
+"shared/alembic/versions/*.py" = ["F401", "PIE790"]
+
+[tool.ruff.lint.isort]
+combine-as-imports = true
+
+[tool.mypy]
+python_version = "3.13"
+cache_dir = ".mypy_cache"
+ignore_missing_imports = true
+warn_unused_ignores = false
+no_implicit_optional = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_default_fixture_loop_scope = 'function'
+
+[tool.pylint.main]
+ignore = [".venv", "__pycache__"]
+ignore-paths = ["shared/alembic/versions/.*"]
+jobs = 0
+
+[tool.pylint.basic]
+good-names = ["i", "j", "k", "ex", "Run", "_", "afterFlowable", "mergeId"]
+
+[tool.pylint.typecheck]
+generated-members = ["alembic.op.*", "alembic.context.*"]
+
+[tool.pylint."messages control"]
+disable = [
+    "duplicate-code",
+    "missing-docstring",
+    "too-few-public-methods",
+    "too-many-arguments",
+    "too-many-positional-arguments",
+    "too-many-locals",
+    "too-many-return-statements",
+    "too-many-instance-attributes",
+    "too-many-lines",
+    "line-too-long",
+    "E1136",
+    "E1102",
+]

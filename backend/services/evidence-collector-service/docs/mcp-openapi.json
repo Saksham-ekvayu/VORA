@@ -1,0 +1,5029 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "Evidence Collector System",
+  "version": "0.1.0"
+ },
+ "paths": {
+  "/": {
+   "get": {
+    "summary": "Root",
+    "operationId": "root__get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/health": {
+   "get": {
+    "summary": "Health",
+    "operationId": "health_health_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/evidence-collector/remote-agent-script": {
+   "get": {
+    "tags": [
+     "Evidence Collector APIs"
+    ],
+    "summary": "Get Remote Agent Script",
+    "operationId": "get_remote_agent_script_evidence_collector_remote_agent_script_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/evidence-collector/enforce-compliance-lock-script": {
+   "get": {
+    "tags": [
+     "Evidence Collector APIs"
+    ],
+    "summary": "Get Enforce Lock Script",
+    "description": "Blocks MSI-based software installs on whichever machine this is run\nagainst, via Windows' own DisableMSI policy. Intended to be run\nmanually (Action1 \"Run Script\" against ONE specific endpoint) after a\nhuman has reviewed /machine-compliance and decided to act on a flagged\nmachine - not auto-triggered on every failed check.",
+    "operationId": "get_enforce_lock_script_evidence_collector_enforce_compliance_lock_script_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/evidence-collector/unlock-compliance-lock-script": {
+   "get": {
+    "tags": [
+     "Evidence Collector APIs"
+    ],
+    "summary": "Get Unlock Lock Script",
+    "description": "Reverses enforce-compliance-lock-script - restores normal install capability.",
+    "operationId": "get_unlock_lock_script_evidence_collector_unlock_compliance_lock_script_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/evidence-collector/send-agent-email": {
+   "post": {
+    "tags": [
+     "Evidence Collector APIs"
+    ],
+    "summary": "Send Agent Email",
+    "description": "Emails one client the one-time, no-command-line agent install link\n(client-email-template.html), via the shared Gmail SMTP sender\n(vora_shared.email.send_email) \u2014 reuses the same sender every other\nservice in this codebase uses, rather than a separate mail setup here.\nRequires EMAIL_USER/EMAIL_PASS to be configured (shared/.env or this\nservice's .env); returns 502 if sending fails for any reason.\n\nIf merge_id/section_id/control_id are given, they're saved as a pending\nregistration keyed by `to` - this machine's hostname isn't known yet\n(it only shows up once Action1 enrolls it), so the framework/control\nassignment is made now and completed later with just {to, hostname} via\nPOST /complete-registration, instead of having to look these ids up again.",
+    "operationId": "send_agent_email_evidence_collector_send_agent_email_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     },
+     {
+      "name": "x-tenant-id",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Tenant-Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SendAgentEmailRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SendEmailResponse"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/evidence-collector/send-agent-email/bulk": {
+   "post": {
+    "tags": [
+     "Evidence Collector APIs"
+    ],
+    "summary": "Send Agent Email Bulk",
+    "description": "Same email as /send-agent-email, sent to a whole list of recipients in\none call - one line per client instead of one API call per client.\nNever raises on individual failures: each recipient's outcome is\nreported in `results` so a few bad addresses don't fail the whole batch.",
+    "operationId": "send_agent_email_bulk_evidence_collector_send_agent_email_bulk_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     },
+     {
+      "name": "x-tenant-id",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Tenant-Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SendAgentEmailBulkRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BulkSendResponse"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/evidence-collector/send-agent-email/bulk-csv": {
+   "post": {
+    "tags": [
+     "Evidence Collector APIs"
+    ],
+    "summary": "Send Agent Email Bulk Csv",
+    "description": "Same as /send-agent-email/bulk, but recipients come from an uploaded\nCSV instead of a JSON array - upload a spreadsheet export directly.\nExpected columns (header row, case-insensitive): an email column\n(`email` or `to`) and optionally a name column (`name` or `client_name`).",
+    "operationId": "send_agent_email_bulk_csv_evidence_collector_send_agent_email_bulk_csv_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     },
+     {
+      "name": "x-tenant-id",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Tenant-Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_send_agent_email_bulk_csv_evidence_collector_send_agent_email_bulk_csv_post"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BulkSendResponse"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/evidence-collector/invitations": {
+   "post": {
+    "tags": [
+     "Evidence Collector APIs"
+    ],
+    "summary": "Create Manual Invitation",
+    "description": "An invitation WITHOUT sending an email: returns the enrollment token plus ready-made\ninstructions, for machines you set up yourself (Linux servers, or mail that's blocked). The\ntoken is shown only here - the database keeps just its hash - and works like the emailed one:\nthe first machine to report with it joins the invitation's organisation.",
+    "operationId": "create_manual_invitation_evidence_collector_invitations_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     },
+     {
+      "name": "x-tenant-id",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Tenant-Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CreateInvitationRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CreateInvitationResponse"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "get": {
+    "tags": [
+     "Evidence Collector APIs"
+    ],
+    "summary": "Who was sent the installer",
+    "description": "Everyone who was sent the setup email (latest send per address) and how far they've got:\nsend_failed | sent (emailed, nothing back yet) | registered (hostname known, no data yet)\n| reporting (data in the last 48h) | silent (has reported before, but not recently).\n`counts` covers all invitations; `stage` filters the `items` list. Each item names its\norganisation, and `installed` says whether a machine ever reported for that address.",
+    "operationId": "get_invitations_evidence_collector_invitations_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "stage",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Stage"
+      }
+     },
+     {
+      "name": "page",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "default": 1,
+       "title": "Page"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "default": 20,
+       "title": "Limit"
+      }
+     },
+     {
+      "name": "tenant_id",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Tenant Id"
+      }
+     },
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     },
+     {
+      "name": "x-tenant-id",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Tenant-Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/InvitationListResponse"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/evidence-collector/invitations/summary": {
+   "get": {
+    "tags": [
+     "Evidence Collector APIs"
+    ],
+    "summary": "Installs per organisation",
+    "description": "For each organisation: how many people were sent the installer (`invited`), how many of them\ninstalled it (`installed` - a machine reported from it), who has not (`not_installed`, of which\n`downloaded_not_installed` opened the link), how many sends failed, and how many installed\nmachines are still `reporting` vs `silent`. An organisation user gets just their own row; a\nsuperadmin / system key gets every organisation (or one via ?tenant_id=). `totals` adds them up.",
+    "operationId": "get_invitations_summary_evidence_collector_invitations_summary_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "tenant_id",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Tenant Id"
+      }
+     },
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     },
+     {
+      "name": "x-tenant-id",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Tenant-Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/InstallSummaryResponse"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/evidence-collector/frameworks-overview": {
+   "get": {
+    "tags": [
+     "Evidence Collector APIs"
+    ],
+    "summary": "Get Frameworks Overview",
+    "description": "Introspects every LIVE framework's merge document so you know, BEFORE\ncalling POST /register-machine, how many sections/controls/deployment\npoints a framework has and which ones already have path+source\nconfigured - this used to be information someone else had to tell you\nby hand; now it's queryable directly.\n\nAlso reports actual COMPLIANCE COVERAGE: not just \"how many points have\na path configured\" but \"how many have real, AI-evaluated evidence behind\nthem\" (matched against deployment_documents for this framework) - a\ncontrol only counts as covered once at least one of its points has a\ndocument with a completed AI extraction, not merely a filled-in path.",
+    "operationId": "get_frameworks_overview_evidence_collector_frameworks_overview_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     },
+     {
+      "name": "x-tenant-id",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Tenant-Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/evidence-collector/machine-compliance/{hostname}": {
+   "get": {
+    "tags": [
+     "Evidence Collector APIs"
+    ],
+    "summary": "Get Machine Compliance",
+    "description": "For ONE target machine: which controls (across every LIVE framework) is\nit actually registered against (source=\"remote_agent\", path=hostname),\nand for each, has its pushed data been uploaded / AI-evaluated yet.\nThis is the per-machine view of /frameworks-overview's framework-wide\nrollup - \"is THIS machine compliant\", not \"is the whole framework\".",
+    "operationId": "get_machine_compliance_evidence_collector_machine_compliance__hostname__get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "hostname",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Hostname"
+      }
+     },
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     },
+     {
+      "name": "x-tenant-id",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Tenant-Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/evidence-collector/complete-registration": {
+   "post": {
+    "tags": [
+     "Evidence Collector APIs"
+    ],
+    "summary": "Complete Registration",
+    "description": "Finishes a registration that was set up at email-send time (POST\n/send-agent-email with merge_id/section_id/control_id) once the\nmachine's actual hostname is known - looks up the pending assignment\nby recipient email (`to`) and claims an empty deployment-point slot for\n`hostname`, exactly like POST /register-machine. Clears the pending\nentry on success so it isn't reused for a different machine by mistake.",
+    "operationId": "complete_registration_evidence_collector_complete_registration_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     },
+     {
+      "name": "x-tenant-id",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Tenant-Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CompleteRegistrationRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/evidence-collector/register-machine": {
+   "post": {
+    "tags": [
+     "Evidence Collector APIs"
+    ],
+    "summary": "Register Machine",
+    "description": "Per-machine setup step: register this machine's hostname as a\ndeployment point (source=\"remote_agent\") under the section/control\nyou're told about ahead of time. Run once per machine, before (or\nright after) it starts pushing status - after this, its pushes to\nPOST /remote-status will match and flow through to AI extraction.\nSafe to call again for the same machine (idempotent, no duplicates).",
+    "operationId": "register_machine_evidence_collector_register_machine_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     },
+     {
+      "name": "x-tenant-id",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Tenant-Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RegisterMachineRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/evidence-collector/remote-status": {
+   "post": {
+    "tags": [
+     "Evidence Collector APIs"
+    ],
+    "summary": "Ingest Remote Status",
+    "operationId": "ingest_remote_status_evidence_collector_remote_status_post",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "X-Enroll-Token",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Enroll-Token"
+      }
+     },
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     },
+     {
+      "name": "x-tenant-id",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Tenant-Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RemoteSecurityStatusRequest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "get": {
+    "tags": [
+     "Evidence Collector APIs"
+    ],
+    "summary": "Get Remote Status",
+    "operationId": "get_remote_status_evidence_collector_remote_status_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "hostname",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Hostname"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "default": 20,
+       "title": "Limit"
+      }
+     },
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     },
+     {
+      "name": "x-tenant-id",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Tenant-Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/evidence-collector/remote-status/summary": {
+   "get": {
+    "tags": [
+     "Evidence Collector APIs"
+    ],
+    "summary": "Get Remote Status Summary",
+    "operationId": "get_remote_status_summary_evidence_collector_remote_status_summary_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "page",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "default": 1,
+       "title": "Page"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "default": 10,
+       "title": "Limit"
+      }
+     },
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     },
+     {
+      "name": "x-tenant-id",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Tenant-Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/evidence-collector/start": {
+   "post": {
+    "tags": [
+     "Evidence Collector APIs"
+    ],
+    "summary": "Start Scheduler",
+    "operationId": "start_scheduler_evidence_collector_start_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/StartSchedulerRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/evidence-collector/stop": {
+   "get": {
+    "tags": [
+     "Evidence Collector APIs"
+    ],
+    "summary": "Stop Scheduler Api",
+    "operationId": "stop_scheduler_api_evidence_collector_stop_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/evidence-collector/generate-report": {
+   "get": {
+    "tags": [
+     "Evidence Collector APIs"
+    ],
+    "summary": "Generate Report",
+    "operationId": "generate_report_evidence_collector_generate_report_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/evidence-collector/download-report": {
+   "get": {
+    "tags": [
+     "Evidence Collector APIs"
+    ],
+    "summary": "Download Report",
+    "operationId": "download_report_evidence_collector_download_report_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/evidence-collector/list-downloaded-files": {
+   "get": {
+    "tags": [
+     "Evidence Collector APIs"
+    ],
+    "summary": "List Downloaded Files",
+    "operationId": "list_downloaded_files_evidence_collector_list_downloaded_files_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/evidence-collector/download-file": {
+   "get": {
+    "tags": [
+     "Evidence Collector APIs"
+    ],
+    "summary": "Download File Api",
+    "operationId": "download_file_api_evidence_collector_download_file_get",
+    "parameters": [
+     {
+      "name": "file_name",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "File Name"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/evidence-collector/save-config": {
+   "post": {
+    "tags": [
+     "Evidence Collector APIs"
+    ],
+    "summary": "Create Full Config",
+    "operationId": "create_full_config_evidence_collector_save_config_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/FullConfigRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/evidence-collector/bootstrap-download": {
+   "get": {
+    "tags": [
+     "Evidence Collector APIs"
+    ],
+    "summary": "Get Bootstrap Exe",
+    "description": "Serves the compiled installer .exe - what the client email's download link points to.\nNo login (a client clicks it from their inbox). With ?t=<enrollment token> the file is served\nas SecurityAgentSetup-<token>.exe, which is how the installer learns which invitation - and so\nwhich organisation - it belongs to. An unknown/expired token just gets the plain file name\n(the token is never echoed back unless it is a live one).",
+    "operationId": "get_bootstrap_exe_evidence_collector_bootstrap_download_get",
+    "parameters": [
+     {
+      "name": "t",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "T"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/evidence-collector/remote-agent-script-linux": {
+   "get": {
+    "tags": [
+     "Evidence Collector APIs"
+    ],
+    "summary": "Get Remote Agent Script Linux",
+    "operationId": "get_remote_agent_script_linux_evidence_collector_remote_agent_script_linux_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/evidence-collector/devices/overview": {
+   "get": {
+    "tags": [
+     "Evidence Collector Devices"
+    ],
+    "summary": "Fleet dashboard numbers",
+    "description": "Counts for the dashboard cards and charts: machines (reporting / silent / compliant), the average\nscore, a per-control pass/fail tally across every machine's latest report, and the ten checks\nfailing on the most machines.",
+    "operationId": "devices_overview_evidence_collector_devices_overview_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "tenant_id",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Superadmin / system key only: narrow to one organisation.",
+       "title": "Tenant Id"
+      },
+      "description": "Superadmin / system key only: narrow to one organisation."
+     },
+     {
+      "name": "unassigned",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "description": "Superadmin / system key only: only machines with no organisation.",
+       "default": false,
+       "title": "Unassigned"
+      },
+      "description": "Superadmin / system key only: only machines with no organisation."
+     },
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     },
+     {
+      "name": "x-tenant-id",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Tenant-Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OverviewResponse"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/evidence-collector/devices": {
+   "get": {
+    "tags": [
+     "Evidence Collector Devices"
+    ],
+    "summary": "List machines",
+    "description": "One page of machines with their latest verdict. `summary` counts ALL machines matching the\nfilters, so cards stay right while the table is paged.",
+    "operationId": "list_devices_evidence_collector_devices_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "page",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "default": 1,
+       "title": "Page"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 100,
+       "minimum": 1,
+       "default": 20,
+       "title": "Limit"
+      }
+     },
+     {
+      "name": "search",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Matches hostname, user, registered email, serial number, model.",
+       "title": "Search"
+      },
+      "description": "Matches hostname, user, registered email, serial number, model."
+     },
+     {
+      "name": "os_family",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "enum": [
+          "windows",
+          "linux"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Os Family"
+      }
+     },
+     {
+      "name": "compliant",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "boolean"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Verdict of the latest report.",
+       "title": "Compliant"
+      },
+      "description": "Verdict of the latest report."
+     },
+     {
+      "name": "status",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "enum": [
+          "reporting",
+          "silent"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "reporting = sent data in the last 48h; silent = older (or never).",
+       "title": "Status"
+      },
+      "description": "reporting = sent data in the last 48h; silent = older (or never)."
+     },
+     {
+      "name": "check_name",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Only machines whose LATEST report has this check in `check_status` (default: fail).",
+       "title": "Check Name"
+      },
+      "description": "Only machines whose LATEST report has this check in `check_status` (default: fail)."
+     },
+     {
+      "name": "check_status",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "enum": [
+          "pass",
+          "fail",
+          "unknown"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Check Status"
+      }
+     },
+     {
+      "name": "sort",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "enum": [
+        "hostname",
+        "last_checkin_at",
+        "score_percent",
+        "created_at"
+       ],
+       "type": "string",
+       "default": "hostname",
+       "title": "Sort"
+      }
+     },
+     {
+      "name": "order",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "enum": [
+        "asc",
+        "desc"
+       ],
+       "type": "string",
+       "default": "asc",
+       "title": "Order"
+      }
+     },
+     {
+      "name": "tenant_id",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Superadmin / system key only: narrow to one organisation.",
+       "title": "Tenant Id"
+      },
+      "description": "Superadmin / system key only: narrow to one organisation."
+     },
+     {
+      "name": "unassigned",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "description": "Superadmin / system key only: only machines with no organisation.",
+       "default": false,
+       "title": "Unassigned"
+      },
+      "description": "Superadmin / system key only: only machines with no organisation."
+     },
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     },
+     {
+      "name": "x-tenant-id",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Tenant-Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeviceListResponse"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/evidence-collector/devices/{device_id}": {
+   "get": {
+    "tags": [
+     "Evidence Collector Devices"
+    ],
+    "summary": "One machine",
+    "description": "The machine, its latest report summary, the checks that FAILED in it, and the invitation it\nenrolled with. `device_id` is the `id` from the list (not the hardware GUID).",
+    "operationId": "get_device_detail_evidence_collector_devices__device_id__get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "device_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Device Id"
+      }
+     },
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     },
+     {
+      "name": "x-tenant-id",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Tenant-Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeviceDetailResponse"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/evidence-collector/devices/{device_id}/reports": {
+   "get": {
+    "tags": [
+     "Evidence Collector Devices"
+    ],
+    "summary": "A machine's report history",
+    "description": "Newest first. Summaries only - open one report for its full data.",
+    "operationId": "list_device_reports_evidence_collector_devices__device_id__reports_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "device_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Device Id"
+      }
+     },
+     {
+      "name": "page",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "minimum": 1,
+       "default": 1,
+       "title": "Page"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 100,
+       "minimum": 1,
+       "default": 20,
+       "title": "Limit"
+      }
+     },
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     },
+     {
+      "name": "x-tenant-id",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Tenant-Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ReportListResponse"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/evidence-collector/devices/{device_id}/reports/{report_id}": {
+   "get": {
+    "tags": [
+     "Evidence Collector Devices"
+    ],
+    "summary": "One full report",
+    "description": "The report exactly as stored: device, controls (A.8.x), logs, software, `evidence_results`.",
+    "operationId": "get_device_report_evidence_collector_devices__device_id__reports__report_id__get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "device_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Device Id"
+      }
+     },
+     {
+      "name": "report_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Report Id"
+      }
+     },
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     },
+     {
+      "name": "x-tenant-id",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Tenant-Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ReportDetailResponse"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/evidence-collector/devices/{device_id}/checks": {
+   "get": {
+    "tags": [
+     "Evidence Collector Devices"
+    ],
+    "summary": "A machine's checks",
+    "description": "Every check of a report with expected vs actual. `counts` and `controls` always cover the whole\nreport (for headers and progress bars); `status` / `control_id` only narrow `checks`.",
+    "operationId": "get_device_checks_evidence_collector_devices__device_id__checks_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "device_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Device Id"
+      }
+     },
+     {
+      "name": "report_id",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Default: the machine's latest report.",
+       "title": "Report Id"
+      },
+      "description": "Default: the machine's latest report."
+     },
+     {
+      "name": "status",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "enum": [
+          "pass",
+          "fail",
+          "unknown"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Status"
+      }
+     },
+     {
+      "name": "control_id",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "e.g. A.8.1",
+       "title": "Control Id"
+      },
+      "description": "e.g. A.8.1"
+     },
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     },
+     {
+      "name": "x-tenant-id",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Tenant-Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ChecksResponse"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/evidence-collector/devices/{device_id}/checks/history": {
+   "get": {
+    "tags": [
+     "Evidence Collector Devices"
+    ],
+    "summary": "One check over time",
+    "description": "How one check changed from report to report, newest first - for a trend line.",
+    "operationId": "get_device_check_history_evidence_collector_devices__device_id__checks_history_get",
+    "security": [
+     {
+      "HTTPBearer": []
+     }
+    ],
+    "parameters": [
+     {
+      "name": "device_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Device Id"
+      }
+     },
+     {
+      "name": "check_name",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "description": "Exact check name, e.g. 'Disk encryption enabled'.",
+       "title": "Check Name"
+      },
+      "description": "Exact check name, e.g. 'Disk encryption enabled'."
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 200,
+       "minimum": 1,
+       "default": 30,
+       "title": "Limit"
+      }
+     },
+     {
+      "name": "x-api-key",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Api-Key"
+      }
+     },
+     {
+      "name": "x-tenant-id",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "X-Tenant-Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CheckHistoryResponse"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "AntivirusStatus": {
+    "properties": {
+     "product_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Product Name"
+     },
+     "enabled": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Enabled"
+     },
+     "real_time_protection": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Real Time Protection"
+     },
+     "signature_last_updated": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Signature Last Updated"
+     }
+    },
+    "type": "object",
+    "title": "AntivirusStatus"
+   },
+   "AssignedControl": {
+    "properties": {
+     "merge_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Merge Id"
+     },
+     "section_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Section Id"
+     },
+     "control_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Control Id"
+     }
+    },
+    "type": "object",
+    "required": [
+     "merge_id",
+     "section_id",
+     "control_id"
+    ],
+    "title": "AssignedControl"
+   },
+   "Binding": {
+    "properties": {
+     "deployment_framework_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Deployment Framework Id"
+     },
+     "merge_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Merge Id"
+     },
+     "section_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Section Id"
+     },
+     "control_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Control Id"
+     },
+     "deployment_point_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Deployment Point Id"
+     }
+    },
+    "type": "object",
+    "required": [
+     "deployment_framework_id",
+     "merge_id",
+     "section_id",
+     "control_id",
+     "deployment_point_id"
+    ],
+    "title": "Binding",
+    "description": "The framework control the machine's evidence is registered against (null until registered)."
+   },
+   "Body_send_agent_email_bulk_csv_evidence_collector_send_agent_email_bulk_csv_post": {
+    "properties": {
+     "file": {
+      "type": "string",
+      "contentMediaType": "application/octet-stream",
+      "title": "File"
+     },
+     "sender_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Sender Name"
+     },
+     "company_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Company Name"
+     },
+     "tenant_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tenant Id"
+     }
+    },
+    "type": "object",
+    "required": [
+     "file"
+    ],
+    "title": "Body_send_agent_email_bulk_csv_evidence_collector_send_agent_email_bulk_csv_post"
+   },
+   "BulkEmailRecipient": {
+    "properties": {
+     "to_email": {
+      "type": "string",
+      "title": "To Email"
+     },
+     "client_name": {
+      "type": "string",
+      "title": "Client Name",
+      "default": "there"
+     },
+     "tenant_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tenant Id"
+     }
+    },
+    "type": "object",
+    "required": [
+     "to_email"
+    ],
+    "title": "BulkEmailRecipient"
+   },
+   "BulkSendResponse": {
+    "properties": {
+     "status": {
+      "type": "boolean",
+      "title": "Status",
+      "default": true
+     },
+     "total": {
+      "type": "integer",
+      "title": "Total"
+     },
+     "sent_count": {
+      "type": "integer",
+      "title": "Sent Count"
+     },
+     "failed_count": {
+      "type": "integer",
+      "title": "Failed Count"
+     },
+     "results": {
+      "items": {
+       "$ref": "#/components/schemas/SendResult"
+      },
+      "type": "array",
+      "title": "Results"
+     }
+    },
+    "type": "object",
+    "required": [
+     "status",
+     "total",
+     "sent_count",
+     "failed_count",
+     "results"
+    ],
+    "title": "BulkSendResponse"
+   },
+   "CheckCounts": {
+    "properties": {
+     "passed": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Passed"
+     },
+     "failed": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Failed"
+     },
+     "unknown": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Unknown"
+     }
+    },
+    "type": "object",
+    "required": [
+     "passed",
+     "failed",
+     "unknown"
+    ],
+    "title": "CheckCounts"
+   },
+   "CheckHistoryPoint": {
+    "properties": {
+     "report_id": {
+      "type": "string",
+      "title": "Report Id"
+     },
+     "collected_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Collected At"
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "pass",
+       "fail",
+       "unknown"
+      ],
+      "title": "Status"
+     },
+     "actual": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Actual"
+     }
+    },
+    "type": "object",
+    "required": [
+     "report_id",
+     "collected_at",
+     "status",
+     "actual"
+    ],
+    "title": "CheckHistoryPoint"
+   },
+   "CheckHistoryResponse": {
+    "properties": {
+     "status": {
+      "type": "boolean",
+      "title": "Status",
+      "default": true
+     },
+     "control_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Control Id"
+     },
+     "check_name": {
+      "type": "string",
+      "title": "Check Name"
+     },
+     "history": {
+      "items": {
+       "$ref": "#/components/schemas/CheckHistoryPoint"
+      },
+      "type": "array",
+      "title": "History",
+      "description": "Newest first."
+     }
+    },
+    "type": "object",
+    "required": [
+     "status",
+     "control_id",
+     "check_name",
+     "history"
+    ],
+    "title": "CheckHistoryResponse"
+   },
+   "CheckResult": {
+    "properties": {
+     "control_id": {
+      "type": "string",
+      "title": "Control Id",
+      "description": "ISO/IEC 27001:2022 Annex A control, e.g. A.8.1"
+     },
+     "check_name": {
+      "type": "string",
+      "title": "Check Name"
+     },
+     "expected": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expected"
+     },
+     "actual": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Actual"
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "pass",
+       "fail",
+       "unknown"
+      ],
+      "title": "Status"
+     },
+     "collected_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Collected At"
+     }
+    },
+    "type": "object",
+    "required": [
+     "control_id",
+     "check_name",
+     "expected",
+     "actual",
+     "status",
+     "collected_at"
+    ],
+    "title": "CheckResult"
+   },
+   "ChecksResponse": {
+    "properties": {
+     "status": {
+      "type": "boolean",
+      "title": "Status",
+      "default": true
+     },
+     "report_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Report Id"
+     },
+     "collected_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Collected At"
+     },
+     "counts": {
+      "$ref": "#/components/schemas/CheckCounts"
+     },
+     "controls": {
+      "items": {
+       "$ref": "#/components/schemas/ControlCounts"
+      },
+      "type": "array",
+      "title": "Controls",
+      "description": "Per-control tallies, for section headers / progress bars."
+     },
+     "checks": {
+      "items": {
+       "$ref": "#/components/schemas/CheckResult"
+      },
+      "type": "array",
+      "title": "Checks"
+     }
+    },
+    "type": "object",
+    "required": [
+     "status",
+     "report_id",
+     "collected_at",
+     "counts",
+     "controls",
+     "checks"
+    ],
+    "title": "ChecksResponse"
+   },
+   "CompleteRegistrationRequest": {
+    "properties": {
+     "to_email": {
+      "type": "string",
+      "title": "To Email"
+     },
+     "hostname": {
+      "type": "string",
+      "title": "Hostname"
+     }
+    },
+    "type": "object",
+    "required": [
+     "to_email",
+     "hostname"
+    ],
+    "title": "CompleteRegistrationRequest"
+   },
+   "ControlCounts": {
+    "properties": {
+     "control_id": {
+      "type": "string",
+      "title": "Control Id"
+     },
+     "passed": {
+      "type": "integer",
+      "title": "Passed"
+     },
+     "failed": {
+      "type": "integer",
+      "title": "Failed"
+     },
+     "unknown": {
+      "type": "integer",
+      "title": "Unknown"
+     }
+    },
+    "type": "object",
+    "required": [
+     "control_id",
+     "passed",
+     "failed",
+     "unknown"
+    ],
+    "title": "ControlCounts"
+   },
+   "ControlModel": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "title": "Id"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "description": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Description",
+      "default": ""
+     },
+     "deployment_points": {
+      "items": {
+       "$ref": "#/components/schemas/DeploymentPointModel"
+      },
+      "type": "array",
+      "title": "Deployment Points",
+      "default": []
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "name"
+    ],
+    "title": "ControlModel"
+   },
+   "CreateInvitationRequest": {
+    "properties": {
+     "email": {
+      "type": "string",
+      "title": "Email"
+     },
+     "client_name": {
+      "type": "string",
+      "title": "Client Name",
+      "default": "there"
+     },
+     "platform": {
+      "type": "string",
+      "title": "Platform",
+      "default": "linux"
+     },
+     "tenant_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tenant Id"
+     }
+    },
+    "type": "object",
+    "required": [
+     "email"
+    ],
+    "title": "CreateInvitationRequest",
+    "description": "An invitation without an email: returns the enrollment token for you to hand over yourself\n(Linux machines, or when mail is blocked)."
+   },
+   "CreateInvitationResponse": {
+    "properties": {
+     "status": {
+      "type": "boolean",
+      "title": "Status",
+      "default": true
+     },
+     "invitation_id": {
+      "type": "string",
+      "title": "Invitation Id"
+     },
+     "tenant_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tenant Id"
+     },
+     "enroll_token": {
+      "type": "string",
+      "title": "Enroll Token",
+      "description": "Shown only here. The database keeps just its hash."
+     },
+     "windows_installer_link": {
+      "type": "string",
+      "title": "Windows Installer Link"
+     },
+     "linux_command": {
+      "type": "string",
+      "title": "Linux Command",
+      "description": "`<API_KEY>` is a placeholder for the admin to fill in."
+     }
+    },
+    "type": "object",
+    "required": [
+     "status",
+     "invitation_id",
+     "tenant_id",
+     "enroll_token",
+     "windows_installer_link",
+     "linux_command"
+    ],
+    "title": "CreateInvitationResponse"
+   },
+   "DeploymentPointModel": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "title": "Id"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "status": {
+      "type": "string",
+      "title": "Status"
+     },
+     "path": {
+      "type": "string",
+      "title": "Path"
+     },
+     "weightage": {
+      "type": "integer",
+      "title": "Weightage"
+     },
+     "remark": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Remark",
+      "default": ""
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "name",
+     "status",
+     "path",
+     "weightage"
+    ],
+    "title": "DeploymentPointModel"
+   },
+   "DeviceDetailResponse": {
+    "properties": {
+     "status": {
+      "type": "boolean",
+      "title": "Status",
+      "default": true
+     },
+     "device": {
+      "$ref": "#/components/schemas/DeviceSummary"
+     },
+     "latest_report": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ReportSummary"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "failing_checks": {
+      "items": {
+       "$ref": "#/components/schemas/CheckResult"
+      },
+      "type": "array",
+      "title": "Failing Checks",
+      "description": "Checks that FAILED in the latest report."
+     },
+     "invitation": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/InvitationInfo"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "type": "object",
+    "required": [
+     "status",
+     "device",
+     "latest_report",
+     "failing_checks",
+     "invitation"
+    ],
+    "title": "DeviceDetailResponse"
+   },
+   "DeviceListResponse": {
+    "properties": {
+     "status": {
+      "type": "boolean",
+      "title": "Status",
+      "default": true
+     },
+     "summary": {
+      "$ref": "#/components/schemas/DevicesSummaryCounts",
+      "description": "Counts over ALL machines matching the filters, not just this page."
+     },
+     "devices": {
+      "items": {
+       "$ref": "#/components/schemas/DeviceSummary"
+      },
+      "type": "array",
+      "title": "Devices"
+     },
+     "pagination": {
+      "$ref": "#/components/schemas/Pagination"
+     }
+    },
+    "type": "object",
+    "required": [
+     "status",
+     "summary",
+     "devices",
+     "pagination"
+    ],
+    "title": "DeviceListResponse"
+   },
+   "DeviceSummary": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "title": "Id"
+     },
+     "tenant_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tenant Id",
+      "description": "Organisation; null = not yet tied to one (unassigned)."
+     },
+     "hostname": {
+      "type": "string",
+      "title": "Hostname"
+     },
+     "device_id": {
+      "type": "string",
+      "title": "Device Id",
+      "description": "Stable machine identity (Windows MachineGuid / Linux machine-id)."
+     },
+     "os_family": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Os Family"
+     },
+     "os_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Os Name"
+     },
+     "os_version": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Os Version"
+     },
+     "manufacturer": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Manufacturer"
+     },
+     "model": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Model"
+     },
+     "serial_number": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Serial Number"
+     },
+     "assigned_user": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Assigned User"
+     },
+     "registered_email": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Registered Email",
+      "description": "Address of the invitation this machine enrolled with."
+     },
+     "mdm_enrolled": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Mdm Enrolled"
+     },
+     "agent_version": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Agent Version"
+     },
+     "last_boot_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Boot At"
+     },
+     "last_checkin_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Checkin At"
+     },
+     "status": {
+      "type": "string",
+      "enum": [
+       "reporting",
+       "silent",
+       "never"
+      ],
+      "title": "Status",
+      "description": "reporting = sent data in the last 48h; silent = older than that; never = no report yet."
+     },
+     "compliant": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Compliant",
+      "description": "Rule-based verdict of the latest report."
+     },
+     "score_percent": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Score Percent",
+      "description": "passed / (passed + failed) of the latest report."
+     },
+     "checks": {
+      "$ref": "#/components/schemas/CheckCounts"
+     },
+     "binding": {
+      "$ref": "#/components/schemas/Binding"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "tenant_id",
+     "hostname",
+     "device_id",
+     "os_family",
+     "os_name",
+     "os_version",
+     "manufacturer",
+     "model",
+     "serial_number",
+     "assigned_user",
+     "registered_email",
+     "mdm_enrolled",
+     "agent_version",
+     "last_boot_at",
+     "last_checkin_at",
+     "status",
+     "compliant",
+     "score_percent",
+     "checks",
+     "binding"
+    ],
+    "title": "DeviceSummary"
+   },
+   "DevicesSummaryCounts": {
+    "properties": {
+     "total": {
+      "type": "integer",
+      "title": "Total"
+     },
+     "reporting": {
+      "type": "integer",
+      "title": "Reporting"
+     },
+     "silent": {
+      "type": "integer",
+      "title": "Silent"
+     },
+     "compliant": {
+      "type": "integer",
+      "title": "Compliant"
+     },
+     "non_compliant": {
+      "type": "integer",
+      "title": "Non Compliant"
+     }
+    },
+    "type": "object",
+    "required": [
+     "total",
+     "reporting",
+     "silent",
+     "compliant",
+     "non_compliant"
+    ],
+    "title": "DevicesSummaryCounts"
+   },
+   "FailingCheck": {
+    "properties": {
+     "control_id": {
+      "type": "string",
+      "title": "Control Id"
+     },
+     "check_name": {
+      "type": "string",
+      "title": "Check Name"
+     },
+     "failing_devices": {
+      "type": "integer",
+      "title": "Failing Devices"
+     }
+    },
+    "type": "object",
+    "required": [
+     "control_id",
+     "check_name",
+     "failing_devices"
+    ],
+    "title": "FailingCheck"
+   },
+   "FirewallProfileStatus": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "enabled": {
+      "type": "boolean",
+      "title": "Enabled"
+     }
+    },
+    "type": "object",
+    "required": [
+     "name",
+     "enabled"
+    ],
+    "title": "FirewallProfileStatus"
+   },
+   "FullConfigRequest": {
+    "properties": {
+     "source_config": {
+      "$ref": "#/components/schemas/SourceConfigRequest"
+     },
+     "sections_config": {
+      "$ref": "#/components/schemas/SectionsConfigRequest"
+     }
+    },
+    "type": "object",
+    "required": [
+     "source_config",
+     "sections_config"
+    ],
+    "title": "FullConfigRequest"
+   },
+   "HTTPValidationError": {
+    "properties": {
+     "detail": {
+      "items": {
+       "$ref": "#/components/schemas/ValidationError"
+      },
+      "type": "array",
+      "title": "Detail"
+     }
+    },
+    "type": "object",
+    "title": "HTTPValidationError"
+   },
+   "InstallCounts": {
+    "properties": {
+     "invited": {
+      "type": "integer",
+      "title": "Invited",
+      "description": "Addresses an email was successfully sent to."
+     },
+     "installed": {
+      "type": "integer",
+      "title": "Installed",
+      "description": "Of those, a machine reported (or was registered) from any of their invitations."
+     },
+     "not_installed": {
+      "type": "integer",
+      "title": "Not Installed"
+     },
+     "downloaded_not_installed": {
+      "type": "integer",
+      "title": "Downloaded Not Installed",
+      "description": "Opened the link and downloaded the installer, but no machine reported."
+     },
+     "send_failed": {
+      "type": "integer",
+      "title": "Send Failed",
+      "description": "Addresses where every send failed - the email never reached them."
+     },
+     "reporting": {
+      "type": "integer",
+      "title": "Reporting",
+      "description": "Of the installed: data in the last 48 h."
+     },
+     "silent": {
+      "type": "integer",
+      "title": "Silent",
+      "description": "Of the installed: nothing for 48 h."
+     },
+     "install_rate_percent": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Install Rate Percent",
+      "description": "installed / invited; null when nobody was invited."
+     }
+    },
+    "type": "object",
+    "required": [
+     "invited",
+     "installed",
+     "not_installed",
+     "downloaded_not_installed",
+     "send_failed",
+     "reporting",
+     "silent",
+     "install_rate_percent"
+    ],
+    "title": "InstallCounts"
+   },
+   "InstallSummaryResponse": {
+    "properties": {
+     "status": {
+      "type": "boolean",
+      "title": "Status",
+      "default": true
+     },
+     "totals": {
+      "$ref": "#/components/schemas/InstallCounts"
+     },
+     "organisations": {
+      "items": {
+       "$ref": "#/components/schemas/OrganisationInstallSummary"
+      },
+      "type": "array",
+      "title": "Organisations"
+     }
+    },
+    "type": "object",
+    "required": [
+     "status",
+     "totals",
+     "organisations"
+    ],
+    "title": "InstallSummaryResponse"
+   },
+   "InstalledSoftware": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "version": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Version"
+     },
+     "publisher": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Publisher"
+     },
+     "install_date": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Install Date"
+     },
+     "install_location": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Install Location"
+     }
+    },
+    "type": "object",
+    "required": [
+     "name"
+    ],
+    "title": "InstalledSoftware"
+   },
+   "InvitationDevice": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "title": "Id",
+      "description": "Use it for /devices/{id}."
+     },
+     "last_checkin_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Checkin At"
+     },
+     "compliant": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Compliant"
+     },
+     "score_percent": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Score Percent"
+     },
+     "checks_failed": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Checks Failed"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "last_checkin_at",
+     "compliant",
+     "score_percent",
+     "checks_failed"
+    ],
+    "title": "InvitationDevice"
+   },
+   "InvitationInfo": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "title": "Id"
+     },
+     "email": {
+      "type": "string",
+      "title": "Email"
+     },
+     "client_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Client Name"
+     },
+     "sent_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Sent At"
+     },
+     "downloaded_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Downloaded At"
+     },
+     "claimed_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Claimed At"
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "email",
+     "client_name",
+     "sent_at",
+     "downloaded_at",
+     "claimed_at"
+    ],
+    "title": "InvitationInfo"
+   },
+   "InvitationItem": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "title": "Id"
+     },
+     "tenant_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tenant Id",
+      "description": "The organisation this invitation belongs to."
+     },
+     "organisation_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Organisation Name"
+     },
+     "email": {
+      "type": "string",
+      "title": "Email"
+     },
+     "client_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Client Name"
+     },
+     "platform": {
+      "type": "string",
+      "title": "Platform",
+      "description": "windows | linux"
+     },
+     "stage": {
+      "type": "string",
+      "enum": [
+       "send_failed",
+       "sent",
+       "registered",
+       "reporting",
+       "silent"
+      ],
+      "title": "Stage"
+     },
+     "installed": {
+      "type": "boolean",
+      "title": "Installed",
+      "description": "A machine reported from ANY invitation sent to this address (a re-send does not reset it)."
+     },
+     "sent_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Sent At"
+     },
+     "days_since_sent": {
+      "type": "integer",
+      "title": "Days Since Sent"
+     },
+     "send_error": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Send Error",
+      "description": "Why the email failed, when stage = send_failed."
+     },
+     "assigned_control": {
+      "$ref": "#/components/schemas/AssignedControl"
+     },
+     "hostname": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Hostname",
+      "description": "Known once the machine has reported."
+     },
+     "downloaded_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Downloaded At",
+      "description": "The email link was opened."
+     },
+     "registered_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Registered At"
+     },
+     "claimed_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Claimed At",
+      "description": "The machine's first report with the token."
+     },
+     "token_expires_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Token Expires At"
+     },
+     "device": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/InvitationDevice"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "null until the machine has reported."
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "tenant_id",
+     "organisation_name",
+     "email",
+     "client_name",
+     "platform",
+     "stage",
+     "installed",
+     "sent_at",
+     "days_since_sent",
+     "send_error",
+     "assigned_control",
+     "hostname",
+     "downloaded_at",
+     "registered_at",
+     "claimed_at",
+     "token_expires_at",
+     "device"
+    ],
+    "title": "InvitationItem"
+   },
+   "InvitationListResponse": {
+    "properties": {
+     "status": {
+      "type": "boolean",
+      "title": "Status",
+      "default": true
+     },
+     "total": {
+      "type": "integer",
+      "title": "Total"
+     },
+     "counts": {
+      "$ref": "#/components/schemas/StageCounts",
+      "description": "Over ALL invitations in scope, whatever `stage` filters the list to."
+     },
+     "invitations": {
+      "items": {
+       "$ref": "#/components/schemas/InvitationItem"
+      },
+      "type": "array",
+      "title": "Invitations"
+     },
+     "pagination": {
+      "$ref": "#/components/schemas/Pagination"
+     }
+    },
+    "type": "object",
+    "required": [
+     "status",
+     "total",
+     "counts",
+     "invitations",
+     "pagination"
+    ],
+    "title": "InvitationListResponse"
+   },
+   "LocalUserStatus": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "enabled": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Enabled"
+     },
+     "last_logon": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Logon"
+     }
+    },
+    "type": "object",
+    "required": [
+     "name"
+    ],
+    "title": "LocalUserStatus"
+   },
+   "OrganisationInstallSummary": {
+    "properties": {
+     "invited": {
+      "type": "integer",
+      "title": "Invited",
+      "description": "Addresses an email was successfully sent to."
+     },
+     "installed": {
+      "type": "integer",
+      "title": "Installed",
+      "description": "Of those, a machine reported (or was registered) from any of their invitations."
+     },
+     "not_installed": {
+      "type": "integer",
+      "title": "Not Installed"
+     },
+     "downloaded_not_installed": {
+      "type": "integer",
+      "title": "Downloaded Not Installed",
+      "description": "Opened the link and downloaded the installer, but no machine reported."
+     },
+     "send_failed": {
+      "type": "integer",
+      "title": "Send Failed",
+      "description": "Addresses where every send failed - the email never reached them."
+     },
+     "reporting": {
+      "type": "integer",
+      "title": "Reporting",
+      "description": "Of the installed: data in the last 48 h."
+     },
+     "silent": {
+      "type": "integer",
+      "title": "Silent",
+      "description": "Of the installed: nothing for 48 h."
+     },
+     "install_rate_percent": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Install Rate Percent",
+      "description": "installed / invited; null when nobody was invited."
+     },
+     "tenant_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tenant Id",
+      "description": "null = invitations that belong to no organisation (system sends)."
+     },
+     "organisation_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Organisation Name"
+     }
+    },
+    "type": "object",
+    "required": [
+     "invited",
+     "installed",
+     "not_installed",
+     "downloaded_not_installed",
+     "send_failed",
+     "reporting",
+     "silent",
+     "install_rate_percent",
+     "tenant_id",
+     "organisation_name"
+    ],
+    "title": "OrganisationInstallSummary"
+   },
+   "OverviewResponse": {
+    "properties": {
+     "status": {
+      "type": "boolean",
+      "title": "Status",
+      "default": true
+     },
+     "devices": {
+      "$ref": "#/components/schemas/DevicesSummaryCounts"
+     },
+     "unknown_compliance": {
+      "type": "integer",
+      "title": "Unknown Compliance",
+      "description": "Machines with no verdict yet."
+     },
+     "average_score_percent": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Average Score Percent"
+     },
+     "by_os": {
+      "additionalProperties": {
+       "type": "integer"
+      },
+      "type": "object",
+      "title": "By Os"
+     },
+     "by_control": {
+      "items": {
+       "$ref": "#/components/schemas/ControlCounts"
+      },
+      "type": "array",
+      "title": "By Control",
+      "description": "Across every machine's LATEST report."
+     },
+     "top_failing_checks": {
+      "items": {
+       "$ref": "#/components/schemas/FailingCheck"
+      },
+      "type": "array",
+      "title": "Top Failing Checks",
+      "description": "The ten checks failing on the most machines."
+     }
+    },
+    "type": "object",
+    "required": [
+     "status",
+     "devices",
+     "unknown_compliance",
+     "average_score_percent",
+     "by_os",
+     "by_control",
+     "top_failing_checks"
+    ],
+    "title": "OverviewResponse"
+   },
+   "Pagination": {
+    "properties": {
+     "currentPage": {
+      "type": "integer",
+      "title": "Currentpage"
+     },
+     "totalPages": {
+      "type": "integer",
+      "title": "Totalpages"
+     },
+     "totalItems": {
+      "type": "integer",
+      "title": "Totalitems"
+     },
+     "itemsPerPage": {
+      "type": "integer",
+      "title": "Itemsperpage"
+     },
+     "hasNextPage": {
+      "type": "boolean",
+      "title": "Hasnextpage"
+     },
+     "hasPrevPage": {
+      "type": "boolean",
+      "title": "Hasprevpage"
+     }
+    },
+    "type": "object",
+    "required": [
+     "currentPage",
+     "totalPages",
+     "totalItems",
+     "itemsPerPage",
+     "hasNextPage",
+     "hasPrevPage"
+    ],
+    "title": "Pagination",
+    "description": "Same shape every other VORA list endpoint returns."
+   },
+   "PatchStatus": {
+    "properties": {
+     "last_hotfix_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Hotfix Id"
+     },
+     "last_installed_on": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Installed On"
+     },
+     "pending_update_count": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Pending Update Count"
+     }
+    },
+    "type": "object",
+    "title": "PatchStatus"
+   },
+   "RegisterMachineRequest": {
+    "properties": {
+     "merge_id": {
+      "type": "string",
+      "title": "Merge Id"
+     },
+     "section_id": {
+      "type": "string",
+      "title": "Section Id"
+     },
+     "control_id": {
+      "type": "string",
+      "title": "Control Id"
+     },
+     "hostname": {
+      "type": "string",
+      "title": "Hostname"
+     }
+    },
+    "type": "object",
+    "required": [
+     "merge_id",
+     "section_id",
+     "control_id",
+     "hostname"
+    ],
+    "title": "RegisterMachineRequest"
+   },
+   "RemoteSecurityStatusRequest": {
+    "properties": {
+     "hostname": {
+      "type": "string",
+      "title": "Hostname"
+     },
+     "collected_at": {
+      "type": "string",
+      "title": "Collected At"
+     },
+     "patch": {
+      "$ref": "#/components/schemas/PatchStatus"
+     },
+     "antivirus": {
+      "$ref": "#/components/schemas/AntivirusStatus"
+     },
+     "firewall": {
+      "items": {
+       "$ref": "#/components/schemas/FirewallProfileStatus"
+      },
+      "type": "array",
+      "title": "Firewall"
+     },
+     "users": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/UserActivityStatus"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "software": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/SoftwareInventory"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "schema_version": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Schema Version"
+     },
+     "standard": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Standard"
+     },
+     "agent": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Agent"
+     },
+     "device": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Device"
+     },
+     "controls": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Controls"
+     },
+     "logs": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Logs"
+     },
+     "evidence_results": {
+      "anyOf": [
+       {
+        "items": {
+         "additionalProperties": true,
+         "type": "object"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Evidence Results"
+     }
+    },
+    "type": "object",
+    "required": [
+     "hostname",
+     "collected_at",
+     "patch",
+     "antivirus",
+     "firewall"
+    ],
+    "title": "RemoteSecurityStatusRequest"
+   },
+   "ReportDetailResponse": {
+    "properties": {
+     "status": {
+      "type": "boolean",
+      "title": "Status",
+      "default": true
+     },
+     "report": {
+      "$ref": "#/components/schemas/ReportSummary"
+     },
+     "payload": {
+      "additionalProperties": true,
+      "type": "object",
+      "title": "Payload",
+      "description": "The full enriched report exactly as the agent sent it (+ server fields)."
+     }
+    },
+    "type": "object",
+    "required": [
+     "status",
+     "report",
+     "payload"
+    ],
+    "title": "ReportDetailResponse"
+   },
+   "ReportListResponse": {
+    "properties": {
+     "status": {
+      "type": "boolean",
+      "title": "Status",
+      "default": true
+     },
+     "total": {
+      "type": "integer",
+      "title": "Total"
+     },
+     "reports": {
+      "items": {
+       "$ref": "#/components/schemas/ReportSummary"
+      },
+      "type": "array",
+      "title": "Reports"
+     },
+     "pagination": {
+      "$ref": "#/components/schemas/Pagination"
+     }
+    },
+    "type": "object",
+    "required": [
+     "status",
+     "total",
+     "reports",
+     "pagination"
+    ],
+    "title": "ReportListResponse"
+   },
+   "ReportSummary": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "title": "Id"
+     },
+     "collected_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Collected At"
+     },
+     "received_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Received At"
+     },
+     "schema_version": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Schema Version"
+     },
+     "agent_version": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Agent Version"
+     },
+     "compliant": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Compliant"
+     },
+     "score_percent": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Score Percent"
+     },
+     "checks": {
+      "$ref": "#/components/schemas/CheckCounts"
+     },
+     "deployment_document_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Deployment Document Id",
+      "description": "The AI-evaluated evidence document made from this report."
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "collected_at",
+     "received_at",
+     "schema_version",
+     "agent_version",
+     "compliant",
+     "score_percent",
+     "checks",
+     "deployment_document_id"
+    ],
+    "title": "ReportSummary"
+   },
+   "SectionModel": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "title": "Id"
+     },
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "controls": {
+      "items": {
+       "$ref": "#/components/schemas/ControlModel"
+      },
+      "type": "array",
+      "title": "Controls",
+      "default": []
+     }
+    },
+    "type": "object",
+    "required": [
+     "id",
+     "name"
+    ],
+    "title": "SectionModel"
+   },
+   "SectionsConfigRequest": {
+    "properties": {
+     "sections": {
+      "items": {
+       "$ref": "#/components/schemas/SectionModel"
+      },
+      "type": "array",
+      "title": "Sections"
+     }
+    },
+    "type": "object",
+    "required": [
+     "sections"
+    ],
+    "title": "SectionsConfigRequest"
+   },
+   "SendAgentEmailBulkRequest": {
+    "properties": {
+     "recipients": {
+      "items": {
+       "$ref": "#/components/schemas/BulkEmailRecipient"
+      },
+      "type": "array",
+      "title": "Recipients"
+     },
+     "sender_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Sender Name",
+      "description": "Default: the logged-in user's name."
+     },
+     "company_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Company Name",
+      "description": "Default: the organisation's name."
+     }
+    },
+    "type": "object",
+    "required": [
+     "recipients"
+    ],
+    "title": "SendAgentEmailBulkRequest"
+   },
+   "SendAgentEmailRequest": {
+    "properties": {
+     "to_email": {
+      "type": "string",
+      "title": "To Email",
+      "description": "The person to email the installer link to."
+     },
+     "client_name": {
+      "type": "string",
+      "title": "Client Name",
+      "description": "Used in the greeting: 'Hi {client_name}'.",
+      "default": "there"
+     },
+     "sender_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Sender Name",
+      "description": "Default: the logged-in user's name."
+     },
+     "company_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Company Name",
+      "description": "Default: the organisation's name."
+     },
+     "tenant_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tenant Id"
+     }
+    },
+    "type": "object",
+    "required": [
+     "to_email"
+    ],
+    "title": "SendAgentEmailRequest",
+    "description": "Only `to_email` is needed. The company name comes from the organisation, the sender name from\nthe logged-in user, and the organisation from the login - send them only to override."
+   },
+   "SendEmailResponse": {
+    "properties": {
+     "status": {
+      "type": "boolean",
+      "title": "Status",
+      "default": true
+     },
+     "message": {
+      "type": "string",
+      "title": "Message"
+     }
+    },
+    "type": "object",
+    "required": [
+     "status",
+     "message"
+    ],
+    "title": "SendEmailResponse"
+   },
+   "SendResult": {
+    "properties": {
+     "to_email": {
+      "type": "string",
+      "title": "To Email"
+     },
+     "sent": {
+      "type": "boolean",
+      "title": "Sent"
+     },
+     "error": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Error",
+      "description": "Why this recipient was skipped or failed."
+     }
+    },
+    "type": "object",
+    "required": [
+     "to_email",
+     "sent",
+     "error"
+    ],
+    "title": "SendResult"
+   },
+   "SoftwareInventory": {
+    "properties": {
+     "total_software": {
+      "type": "integer",
+      "title": "Total Software"
+     },
+     "software": {
+      "items": {
+       "$ref": "#/components/schemas/InstalledSoftware"
+      },
+      "type": "array",
+      "title": "Software",
+      "default": []
+     }
+    },
+    "type": "object",
+    "required": [
+     "total_software"
+    ],
+    "title": "SoftwareInventory"
+   },
+   "SourceConfigRequest": {
+    "properties": {
+     "control_name": {
+      "type": "string",
+      "title": "Control Name"
+     },
+     "dp_name": {
+      "type": "string",
+      "title": "Dp Name"
+     },
+     "organization_name": {
+      "type": "string",
+      "title": "Organization Name"
+     },
+     "source_type": {
+      "type": "string",
+      "title": "Source Type"
+     },
+     "source_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Source Name"
+     },
+     "config_json": {
+      "additionalProperties": true,
+      "type": "object",
+      "title": "Config Json"
+     }
+    },
+    "type": "object",
+    "required": [
+     "control_name",
+     "dp_name",
+     "organization_name",
+     "source_type",
+     "config_json"
+    ],
+    "title": "SourceConfigRequest"
+   },
+   "StageCounts": {
+    "properties": {
+     "send_failed": {
+      "type": "integer",
+      "title": "Send Failed"
+     },
+     "sent": {
+      "type": "integer",
+      "title": "Sent"
+     },
+     "registered": {
+      "type": "integer",
+      "title": "Registered"
+     },
+     "reporting": {
+      "type": "integer",
+      "title": "Reporting"
+     },
+     "silent": {
+      "type": "integer",
+      "title": "Silent"
+     }
+    },
+    "type": "object",
+    "required": [
+     "send_failed",
+     "sent",
+     "registered",
+     "reporting",
+     "silent"
+    ],
+    "title": "StageCounts"
+   },
+   "StartSchedulerRequest": {
+    "properties": {
+     "scheduler_type": {
+      "type": "string",
+      "enum": [
+       "interval",
+       "cron"
+      ],
+      "title": "Scheduler Type",
+      "default": "interval"
+     },
+     "minutes": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Minutes",
+      "default": 1
+     },
+     "hour": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Hour"
+     },
+     "minute": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Minute"
+     },
+     "start_date": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Start Date"
+     },
+     "end_date": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "End Date"
+     }
+    },
+    "type": "object",
+    "title": "StartSchedulerRequest"
+   },
+   "UserActivityStatus": {
+    "properties": {
+     "total_users": {
+      "type": "integer",
+      "title": "Total Users"
+     },
+     "currently_logged_in": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Currently Logged In"
+     },
+     "most_active_user": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Most Active User"
+     },
+     "most_active_last_logon": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Most Active Last Logon"
+     },
+     "users": {
+      "items": {
+       "$ref": "#/components/schemas/LocalUserStatus"
+      },
+      "type": "array",
+      "title": "Users",
+      "default": []
+     }
+    },
+    "type": "object",
+    "required": [
+     "total_users"
+    ],
+    "title": "UserActivityStatus"
+   },
+   "ValidationError": {
+    "properties": {
+     "loc": {
+      "items": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "integer"
+        }
+       ]
+      },
+      "type": "array",
+      "title": "Location"
+     },
+     "msg": {
+      "type": "string",
+      "title": "Message"
+     },
+     "type": {
+      "type": "string",
+      "title": "Error Type"
+     },
+     "input": {
+      "title": "Input"
+     },
+     "ctx": {
+      "type": "object",
+      "title": "Context"
+     }
+    },
+    "type": "object",
+    "required": [
+     "loc",
+     "msg",
+     "type"
+    ],
+    "title": "ValidationError"
+   }
+  },
+  "securitySchemes": {
+   "HTTPBearer": {
+    "type": "http",
+    "scheme": "bearer"
+   }
+  }
+ }
+}

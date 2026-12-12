@@ -1,0 +1,402 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Endpoint Compliance Runbook</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#F2F5FA; --surface:#FFFFFF; --surface-2:#E8EDF4;
+    --ink:#16202C; --ink-muted:#55677A; --border:#D6DEE8;
+    --accent:#24518C; --accent-weak:#DCE8F7; --accent-ink:#FFFFFF;
+    --good:#146C43; --good-weak:#DCF3E6;
+    --warn:#94620A; --warn-weak:#FBEBCE;
+    --bad:#A32A22; --bad-weak:#FBE0DD;
+    --code-bg:#101826; --code-ink:#D7E3F5; --code-border:#26324A;
+    --font-display:'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',sans-serif;
+    --font-mono:'IBM Plex Mono',ui-monospace,'SF Mono',Consolas,monospace;
+  }
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]){
+      --bg:#0D1420; --surface:#131B2A; --surface-2:#1A2436;
+      --ink:#E7EDF6; --ink-muted:#93A3B8; --border:#29354A;
+      --accent:#7CA9E6; --accent-weak:#1E3352; --accent-ink:#0D1420;
+      --good:#4FCE8E; --good-weak:#123826;
+      --warn:#E7B24F; --warn-weak:#3A2C10;
+      --bad:#F2857C; --bad-weak:#3B1815;
+      --code-bg:#0A0F18; --code-ink:#D7E3F5; --code-border:#26324A;
+    }
+  }
+  :root[data-theme="dark"]{
+    --bg:#0D1420; --surface:#131B2A; --surface-2:#1A2436;
+    --ink:#E7EDF6; --ink-muted:#93A3B8; --border:#29354A;
+    --accent:#7CA9E6; --accent-weak:#1E3352; --accent-ink:#0D1420;
+    --good:#4FCE8E; --good-weak:#123826;
+    --warn:#E7B24F; --warn-weak:#3A2C10;
+    --bad:#F2857C; --bad-weak:#3B1815;
+    --code-bg:#0A0F18; --code-ink:#D7E3F5; --code-border:#26324A;
+  }
+
+  *{box-sizing:border-box;}
+  html{scroll-behavior:smooth;}
+  @media (prefers-reduced-motion: reduce){
+    html{scroll-behavior:auto;}
+  }
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:var(--font-display); line-height:1.6;
+    -webkit-font-smoothing:antialiased;
+  }
+  .page{ max-width:1180px; margin-inline:auto; padding-inline:20px; padding-block:40px 80px; }
+
+  h1,h2,h3{ font-family:var(--font-display); text-wrap:balance; margin:0; }
+  h1{ font-size:clamp(28px,4vw,40px); font-weight:700; letter-spacing:-0.01em; }
+  h2{ font-size:22px; font-weight:600; }
+  h3{ font-size:16.5px; font-weight:600; }
+  p{ margin:0; }
+  a{ color:var(--accent); }
+  .eyebrow{
+    font-size:12px; font-weight:600; letter-spacing:0.08em; text-transform:uppercase;
+    color:var(--ink-muted);
+  }
+  code, .mono{ font-family:var(--font-mono); }
+
+  /* ---- header ---- */
+  .header{ display:flex; flex-direction:column; gap:14px; margin-bottom:28px; }
+  .header p.lede{ max-width:62ch; color:var(--ink-muted); font-size:16.5px; }
+  .stat-row{ display:flex; flex-wrap:wrap; gap:10px; margin-top:6px; }
+  .stat{
+    display:flex; align-items:baseline; gap:6px; padding:8px 14px;
+    background:var(--surface); border:1px solid var(--border); border-radius:8px;
+  }
+  .stat b{ font-family:var(--font-mono); font-variant-numeric:tabular-nums; font-size:17px; color:var(--accent); }
+  .stat span{ font-size:12.5px; color:var(--ink-muted); }
+
+  /* ---- architecture flow ---- */
+  .arch{
+    display:flex; align-items:stretch; gap:0; margin:28px 0 36px;
+    background:var(--surface); border:1px solid var(--border); border-radius:12px;
+    padding:20px; overflow-x:auto;
+  }
+  .arch-step{
+    flex:1 0 130px; display:flex; flex-direction:column; gap:4px; padding:0 18px;
+    position:relative;
+  }
+  .arch-step:not(:last-child)::after{
+    content:"→"; position:absolute; right:-4px; top:8px; color:var(--ink-muted); font-size:18px;
+  }
+  .arch-step .n{ font-family:var(--font-mono); font-size:12px; color:var(--accent); font-weight:600; }
+  .arch-step .t{ font-size:14px; font-weight:600; }
+  .arch-step .d{ font-size:12.5px; color:var(--ink-muted); }
+  @media (max-width:780px){
+    .arch{ flex-direction:column; }
+    .arch-step:not(:last-child)::after{ content:"↓"; right:auto; left:0; top:auto; bottom:-14px; }
+    .arch-step{ padding:10px 0; border-bottom:1px dashed var(--border); }
+  }
+
+  /* ---- layout: TOC + content ---- */
+  .layout{ display:grid; grid-template-columns:200px 1fr; gap:44px; align-items:start; }
+  @media (max-width:880px){ .layout{ grid-template-columns:1fr; } }
+  .toc{ position:sticky; top:24px; display:flex; flex-direction:column; gap:2px; }
+  @media (max-width:880px){ .toc{ position:static; flex-direction:row; flex-wrap:wrap; gap:8px 16px; margin-bottom:8px; } }
+  .toc a{
+    font-size:13.5px; color:var(--ink-muted); text-decoration:none; padding:5px 0;
+    border-left:2px solid transparent; padding-left:10px;
+  }
+  .toc a:hover{ color:var(--ink); border-left-color:var(--accent); }
+
+  section{ margin-bottom:40px; }
+  section > h2{ margin-bottom:6px; }
+  section > .section-sub{ color:var(--ink-muted); font-size:14.5px; margin-bottom:18px; max-width:62ch; }
+
+  /* ---- callout ---- */
+  .callout{
+    display:flex; gap:12px; padding:14px 16px; border-radius:10px; border:1px solid;
+    font-size:14.5px; margin-bottom:20px;
+  }
+  .callout.warn{ background:var(--warn-weak); border-color:var(--warn); }
+  .callout.bad{ background:var(--bad-weak); border-color:var(--bad); }
+  .callout .mark{ font-family:var(--font-mono); font-weight:700; flex:0 0 auto; }
+  .callout.warn .mark{ color:var(--warn); }
+  .callout.bad .mark{ color:var(--bad); }
+
+  /* ---- stage cards ---- */
+  .stage{
+    display:flex; gap:16px; padding:18px 0; border-top:1px solid var(--border);
+  }
+  .stage:first-of-type{ border-top:none; }
+  .stage .badge{
+    flex:0 0 auto; width:30px; height:30px; border-radius:8px; background:var(--accent-weak);
+    color:var(--accent); font-family:var(--font-mono); font-weight:600; font-size:14px;
+    display:flex; align-items:center; justify-content:center; font-variant-numeric:tabular-nums;
+  }
+  .stage .body{ flex:1; min-width:0; display:flex; flex-direction:column; gap:8px; }
+  .stage .body p{ color:var(--ink-muted); font-size:14.5px; max-width:62ch; }
+  pre{
+    margin:0; background:var(--code-bg); color:var(--code-ink); border:1px solid var(--code-border);
+    border-radius:8px; padding:12px 14px; font-family:var(--font-mono); font-size:13px;
+    overflow-x:auto; line-height:1.55;
+  }
+  .placeholder{ color:#E7B24F; }
+
+  /* ---- status legend ---- */
+  .legend{ display:flex; flex-wrap:wrap; gap:10px; }
+  .chip{
+    display:inline-flex; align-items:center; gap:7px; padding:6px 12px; border-radius:999px;
+    font-size:13px; font-weight:500; border:1px solid;
+  }
+  .chip .dot{ width:7px; height:7px; border-radius:50%; }
+  .chip.empty{ background:var(--surface-2); border-color:var(--border); color:var(--ink-muted); }
+  .chip.empty .dot{ background:var(--ink-muted); }
+  .chip.no-evidence{ background:var(--bad-weak); border-color:var(--bad); color:var(--bad); }
+  .chip.no-evidence .dot{ background:var(--bad); }
+  .chip.uploaded{ background:var(--warn-weak); border-color:var(--warn); color:var(--warn); }
+  .chip.uploaded .dot{ background:var(--warn); }
+  .chip.evaluated{ background:var(--good-weak); border-color:var(--good); color:var(--good); }
+  .chip.evaluated .dot{ background:var(--good); }
+  .legend-row{ display:flex; gap:12px; align-items:baseline; padding:10px 0; border-top:1px solid var(--border); flex-wrap:wrap; }
+  .legend-row:first-of-type{ border-top:none; }
+  .legend-row .lbl{ flex:0 0 160px; font-size:13.5px; color:var(--ink-muted); }
+
+  /* ---- api table ---- */
+  .api-wrap{ overflow-x:auto; border:1px solid var(--border); border-radius:10px; }
+  table{ width:100%; border-collapse:collapse; font-size:13.5px; min-width:560px; }
+  thead th{
+    text-align:left; font-size:11.5px; letter-spacing:0.06em; text-transform:uppercase;
+    color:var(--ink-muted); font-weight:600; padding:10px 14px; background:var(--surface-2);
+  }
+  tbody td{ padding:10px 14px; border-top:1px solid var(--border); vertical-align:top; }
+  tbody tr:hover{ background:var(--surface-2); }
+  .method{
+    font-family:var(--font-mono); font-size:11.5px; font-weight:700; padding:2px 7px;
+    border-radius:5px; display:inline-block;
+  }
+  .method.get{ background:var(--accent-weak); color:var(--accent); }
+  .method.post{ background:var(--good-weak); color:var(--good); }
+  .path{ font-family:var(--font-mono); font-size:13px; }
+  .desc{ color:var(--ink-muted); }
+
+  footer{ margin-top:60px; padding-top:20px; border-top:1px solid var(--border); font-size:13px; color:var(--ink-muted); }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <div class="header">
+    <span class="eyebrow">Operations Runbook &middot; Local Network</span>
+    <h1>Endpoint Compliance Runbook</h1>
+    <p class="lede">How machines get onboarded, matched against a compliance framework, and evaluated &mdash; from sending the install email to reading a machine's final compliance status. Written for anyone operating this pipeline, not just whoever built it.</p>
+    <div class="stat-row">
+      <div class="stat"><b>9</b><span>steps</span></div>
+      <div class="stat"><b>8</b><span>API endpoints</span></div>
+      <div class="stat"><b>4</b><span>compliance checks</span></div>
+      <div class="stat"><b>2</b><span>services involved</span></div>
+    </div>
+  </div>
+
+  <div class="arch">
+    <div class="arch-step"><span class="n">01</span><span class="t">Send install email</span><span class="d">with framework + control pre-assigned</span></div>
+    <div class="arch-step"><span class="n">02</span><span class="t">Client installs</span><span class="d">one link, run as administrator, no terminal</span></div>
+    <div class="arch-step"><span class="n">03</span><span class="t">Agent enrolls</span><span class="d">first push appears in /remote-status</span></div>
+    <div class="arch-step"><span class="n">04</span><span class="t">Status pushed</span><span class="d">ISO 27001 Annex A.8 evidence: device, encryption, patches, AV, config, network, logs</span></div>
+    <div class="arch-step"><span class="n">05</span><span class="t">Matched to a control</span><span class="d">hostname &rarr; deployment point</span></div>
+    <div class="arch-step"><span class="n">06</span><span class="t">AI-evaluated</span><span class="d">document extracted, control judged</span></div>
+  </div>
+
+  <div class="layout">
+    <nav class="toc">
+      <a href="#prereqs">Before you start</a>
+      <a href="#steps">Step-by-step flow</a>
+      <a href="#statuses">Point statuses</a>
+      <a href="#api">API reference</a>
+      <a href="#notes">Notes &amp; limits</a>
+    </nav>
+
+    <div class="content">
+
+      <section id="prereqs">
+        <h2>Before you start</h2>
+        <p class="section-sub">Two things have to be true before any of the steps below will work.</p>
+
+        <div class="callout bad">
+          <span class="mark">!</span>
+          <span>The target machine must be on the <strong>same local network</strong> as the server. A laptop on a different Wi-Fi, home network, or mobile hotspot cannot reach it &mdash; its push will fail with a connection error, not a silent no-op.</span>
+        </div>
+        <div class="callout warn">
+          <span class="mark">i</span>
+          <span>The server (<code>evidence-collector-service</code>) must already be running on port <code class="mono">7010</code>, and every request below needs the header <code class="mono">X-API-Key: &lt;your X_API_KEY&gt;</code> &mdash; find the real value in that service's <code class="mono">.env</code> file, never hard-code it into a shared document.</span>
+        </div>
+      </section>
+
+      <section id="steps">
+        <h2>Step-by-step flow</h2>
+        <p class="section-sub">Run these in order for every new machine you onboard.</p>
+
+        <div class="stage">
+          <div class="badge">1</div>
+          <div class="body">
+            <h3>Find an open control</h3>
+            <p>Every compliance framework (e.g. ISO 27001) ships with controls that already have a handful of named, unfilled evidence slots. Ask the pipeline which ones are still free.</p>
+            <pre>curl http://&lt;server-ip&gt;:7010/evidence-collector/frameworks-overview \
+  -H "X-API-Key: &lt;your-api-key&gt;"</pre>
+            <p>Note the <code class="mono">merge_id</code>, and pick a <code class="mono">section_id</code> / <code class="mono">control_id</code> whose <code class="mono">empty_slots</code> is greater than 0.</p>
+          </div>
+        </div>
+
+        <div class="stage">
+          <div class="badge">2</div>
+          <div class="body">
+            <h3>Send the install email</h3>
+            <p>The minimal call needs only the recipient. The organisation comes from the login, the <strong>company name</strong> is the organisation's name, and the <strong>sender name</strong> is the logged-in user's name &mdash; none of them has to be sent. With the system API key (no login) add <code class="mono">"tenant_id"</code> to say which organisation.</p>
+            <pre>curl -X POST http://&lt;server-ip&gt;:7010/evidence-collector/send-agent-email \
+  -H "Authorization: Bearer &lt;jwt&gt;" -H "x-tenant-id: &lt;tenantId&gt;" -H "Content-Type: application/json" \
+  -d '{ "to_email": "client@example.com", "client_name": "Client Name" }'</pre>
+            <p>Optionally pin the machine to one control (otherwise the first free slot in each of the organisation's LIVE frameworks is used). Sending the email and reserving the control happen in one call &mdash; the assignment is remembered against the recipient's address, so the ids don't need to be typed again later.</p>
+            <pre>  -d '{
+    "to_email": "client@example.com",
+    "client_name": "Client Name",
+    "merge_id": "&lt;from step 1&gt;",
+    "section_id": "&lt;from step 1&gt;",
+    "control_id": "&lt;from step 1&gt;"
+  }'</pre>
+            <p>To override the defaults send <code class="mono">company_name</code> and/or <code class="mono">sender_name</code>. The field used to be called <code class="mono">to</code>; that is still accepted.</p>
+          </div>
+        </div>
+
+        <div class="stage">
+          <div class="badge">3</div>
+          <div class="body">
+            <h3>Client installs the agent</h3>
+            <p>The recipient clicks the link in the email, downloads the installer, right-clicks it and chooses <em>Run as administrator</em>. No command line needed. Without administrator rights the install still works, but many checks (disk encryption, password policy, Security log) are reported as <code class="mono">unknown</code>. The installer does not enable remote desktop or any other remote access.</p>
+          </div>
+        </div>
+
+        <div class="stage">
+          <div class="badge">4</div>
+          <div class="body">
+            <h3>Confirm enrollment (automatic)</h3>
+            <p>The link in the email is personal: it carries a one-time <strong>enrollment token</strong>, the installer reads it from its own file name and sends it with every report. On the machine's first report the server therefore knows which invitation &mdash; and so which <strong>organisation</strong> &mdash; it belongs to, claims the deployment point(s) for it, and starts evaluating it. Nobody has to find the hostname or register it by hand. Check progress here:</p>
+            <pre>curl "http://&lt;server-ip&gt;:7010/evidence-collector/invitations" \
+  -H "X-API-Key: &lt;your-api-key&gt;"</pre>
+            <p>An invitation moves <code class="mono">sent</code> &rarr; <code class="mono">reporting</code>. If it names a control, only that framework/control is used; if it names just an organisation, the first free slot in <em>each</em> of that organisation's LIVE frameworks is claimed (frameworks with no free slot are listed in the report's response as <code class="mono">skipped_frameworks</code>). The token belongs to the <strong>first machine</strong> that reports with it and expires after 30 days if unused (<code class="mono">ENROLL_TOKEN_DAYS</code>); a second machine needs its own invitation.</p>
+          </div>
+        </div>
+
+        <div class="stage">
+          <div class="badge">5</div>
+          <div class="body">
+            <h3>Complete the registration (only if the machine did not enrol itself)</h3>
+            <p>Needed only when a machine reported <em>without</em> a token (an older installer, or a plain link because the database was unavailable when the email was sent). Read its exact hostname from <code class="mono">/remote-status?limit=5</code> &mdash; matching is case-sensitive &mdash; then bind it to the control reserved in step 2:</p>
+            <pre>curl -X POST http://&lt;server-ip&gt;:7010/evidence-collector/complete-registration \
+  -H "X-API-Key: &lt;your-api-key&gt;" -H "Content-Type: application/json" \
+  -d '{"to_email": "client@example.com", "hostname": "&lt;name from step 4&gt;"}'</pre>
+          </div>
+        </div>
+
+        <div class="stage">
+          <div class="badge">6</div>
+          <div class="body">
+            <h3>Let it push, or trigger it now</h3>
+            <p>The scheduled task on the client machine (<code class="mono">VORA-RemoteSecurityStatus</code>) pushes the full Annex A.8 evidence set every 24 hours on its own. To see a result immediately instead of waiting, open Task Scheduler on that machine, right-click the task and choose <em>Run</em>. A full run takes about a minute.</p>
+          </div>
+        </div>
+
+        <div class="stage">
+          <div class="badge">7</div>
+          <div class="body">
+            <h3>Read the quick compliance view</h3>
+            <p>This check is rule-based and needs nothing else running &mdash; it works the moment the first push arrives. Each machine includes an <code class="mono">annex_a8</code> block with its pass / fail / unknown counts; <em>unknown</em> means the agent couldn't read that value and is never counted as a failure.</p>
+            <pre>curl http://&lt;server-ip&gt;:7010/evidence-collector/remote-status/summary?page=1&amp;limit=10 \
+  -H "X-API-Key: &lt;your-api-key&gt;"</pre>
+          </div>
+        </div>
+
+        <div class="stage">
+          <div class="badge">8</div>
+          <div class="body">
+            <h3>Read the framework-matched view</h3>
+            <p>This shows which specific control the machine is satisfying, and whether that evidence has actually been AI-evaluated yet.</p>
+            <pre>curl http://&lt;server-ip&gt;:7010/evidence-collector/machine-compliance/&lt;hostname&gt; \
+  -H "X-API-Key: &lt;your-api-key&gt;"</pre>
+          </div>
+        </div>
+
+        <div class="stage">
+          <div class="badge">9</div>
+          <div class="body">
+            <h3>Repeat for the next machine</h3>
+            <p>Steps 1&ndash;5 repeat per machine. Steps 6&ndash;8 are just checking in &mdash; run them whenever you want a status update, not as a one-time step.</p>
+          </div>
+        </div>
+      </section>
+
+      <section id="statuses">
+        <h2>Point statuses</h2>
+        <p class="section-sub">What a deployment point's status actually means, from least to most complete.</p>
+        <div class="legend-row">
+          <span class="lbl">Not yet claimed</span>
+          <span class="chip empty"><span class="dot"></span>empty</span>
+        </div>
+        <div class="legend-row">
+          <span class="lbl">Claimed, nothing sent</span>
+          <span class="chip no-evidence"><span class="dot"></span>configured_no_evidence</span>
+        </div>
+        <div class="legend-row">
+          <span class="lbl">Data received, not yet judged</span>
+          <span class="chip uploaded"><span class="dot"></span>evidence_uploaded</span>
+        </div>
+        <div class="legend-row">
+          <span class="lbl">AI has evaluated it</span>
+          <span class="chip evaluated"><span class="dot"></span>evaluated</span>
+        </div>
+      </section>
+
+      <section id="api">
+        <h2>API reference</h2>
+        <p class="section-sub">All routes are prefixed with <code class="mono">/evidence-collector</code> and require the <code class="mono">X-API-Key</code> header shown above.</p>
+        <div class="api-wrap">
+          <table>
+            <thead><tr><th>Method</th><th>Path</th><th>Purpose</th></tr></thead>
+            <tbody>
+              <tr><td><span class="method get">GET</span></td><td class="path">/remote-agent-script</td><td class="desc">Serves the current collector script &mdash; the installer fetches this live when it runs, so a collector update only needs the server file changed (the installer itself only needs rebuilding if its server URL or key changes).</td></tr>
+              <tr><td><span class="method post">POST</span></td><td class="path">/remote-status</td><td class="desc">Where a machine's push lands. Matches it to a control if one is registered.</td></tr>
+              <tr><td><span class="method get">GET</span></td><td class="path">/remote-status/summary</td><td class="desc">Rule-based compliance for every machine, paginated.</td></tr>
+              <tr><td><span class="method get">GET</span></td><td class="path">/frameworks-overview</td><td class="desc">Every live framework's sections, controls, and open slots.</td></tr>
+              <tr><td><span class="method get">GET</span></td><td class="path">/machine-compliance/{hostname}</td><td class="desc">Which controls one machine satisfies, and at what status.</td></tr>
+              <tr><td><span class="method post">POST</span></td><td class="path">/register-machine</td><td class="desc">Bind a hostname to a control directly, when the ids are already known.</td></tr>
+              <tr><td><span class="method post">POST</span></td><td class="path">/complete-registration</td><td class="desc">Finish a binding that was pre-assigned when the email was sent.</td></tr>
+              <tr><td><span class="method post">POST</span></td><td class="path">/send-agent-email <span class="desc">(+ /bulk, /bulk-csv)</span></td><td class="desc">Send one, many, or a spreadsheet of install invitations. Body: <code class="mono">to_email</code> (+ optional <code class="mono">client_name</code>); company and sender default to the organisation's name and the logged-in user. Every send (and failure) is recorded.</td></tr>
+              <tr><td><span class="method post">POST</span></td><td class="path">/invitations</td><td class="desc">An invitation <em>without</em> an email: returns the enrollment token plus a ready-made Windows link and Linux command (<code class="mono">--enroll-token</code>), shown once. For Linux machines or blocked mail.</td></tr>
+              <tr><td><span class="method get">GET</span></td><td class="path">/bootstrap-download?t=&lt;token&gt;</td><td class="desc">The installer. No login. With a live token it is served as <code class="mono">SecurityAgentSetup-&lt;token&gt;.exe</code> (that is how the installer learns its token) and the download is recorded.</td></tr>
+              <tr><td><span class="method get">GET</span></td><td class="path">/invitations/summary</td><td class="desc">Per organisation: how many people were sent the installer (<code class="mono">invited</code>), how many installed it (<code class="mono">installed</code>), who has not, how many sends failed, and how many installed machines are still reporting.</td></tr>
+              <tr><td><span class="method get">GET</span></td><td class="path">/invitations</td><td class="desc">Who was sent the setup email and how far each has got: <code class="mono">send_failed</code>, <code class="mono">sent</code> (nothing back yet), <code class="mono">registered</code> (hostname known, no data yet), <code class="mono">reporting</code> (data in the last 48h) or <code class="mono">silent</code>. Filter with <code class="mono">?stage=</code>.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="notes">
+        <h2>Notes &amp; limits</h2>
+        <div class="callout warn">
+          <span class="mark">i</span>
+          <span>A status can only reach <code class="mono">evaluated</code> once the AI-extraction service is running with a valid API key configured. Everything up to <code class="mono">evidence_uploaded</code> works without it.</span>
+        </div>
+        <div class="callout bad">
+          <span class="mark">!</span>
+          <span>Which physical machine belongs to which email recipient is still identified by a person, in step 4 &mdash; the install link is the same for everyone, so the system has no way to infer that link on its own yet. Also set <code class="mono">AGENT_DOWNLOAD_URL</code> in <code class="mono">backend/shared/.env</code> to an address clients can reach; the default is <code class="mono">localhost</code>, which only works on the server itself.</span>
+        </div>
+        <div class="callout warn">
+          <span class="mark">i</span>
+          <span>Machines that installed an <em>earlier</em> version of this agent may still have remote desktop enabled (and, on Linux, <code class="mono">xrdp</code> plus an <code class="mono">it-support</code> account). The current installer no longer does this, but it does not undo it &mdash; the A.8.9 "RDP disabled" check will flag those machines.</span>
+        </div>
+      </section>
+
+    </div>
+  </div>
+
+  <footer>Internal runbook &middot; local-network operation &middot; API key redacted intentionally &mdash; read it from each environment's own <code class="mono">.env</code>.</footer>
+</div>
+</body>
+</html>

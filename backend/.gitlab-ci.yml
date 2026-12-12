@@ -1,0 +1,567 @@
+# Backend CI/CD
+#
+# Runs only when code is merged/pushed into main (other branches: no pipeline).
+# Stages run strictly one after another; if any job fails, every later stage is
+# skipped, so problems are fixed one step at a time and nothing deploys:
+#
+#   sast (sonarqube, if configured) -> lint (ruff, mypy, hadolint) -> scan (trivy_fs)
+#   -> security (bandit, checkov, gitleaks, semgrep) -> build -> test (smoke_test)
+#   -> image_scan (trivy_image) -> deploy -> verify (healthcheck)
+#
+# Runs on the "vora-server02" runner (docker executor on ekvayu-server02,
+# 10.10.10.102) with the host Docker socket mounted into every job, so images are built straight
+# into the host's Docker and no registry is needed. Environment for the
+# containers comes from services/<name>/.env (PORT, SERVICE_NAME) and shared/.env.
+#
+# Server-specific settings come from the runner's environment, not from this file:
+# GATEWAY_HOST_PORT, POSTGRES_BIND, VORA_DOCS_DIR, /deploy-config (secrets) and the
+# optional package mirrors APT_MIRROR, PIP_INDEX_URL, ALPINE_MIRROR (that network
+# loses packets to the Fastly CDN behind deb.debian.org, PyPI files and Alpine).
+
+stages:
+  - sast
+  - lint
+  - scan
+  - security
+  - build
+  - test
+  - image_scan
+  - deploy
+  - verify
+
+variables:
+  IMAGE_TAG: $CI_COMMIT_SHORT_SHA
+  # Full history: deploy/changed-services.sh diffs against the commit each running
+  # image was built from, which can be many merges back (e.g. after failed pipelines)
+  GIT_DEPTH: "0"
+  PIP_CACHE_DIR: $CI_PROJECT_DIR/.cache/pip
+  TRIVY_CACHE_DIR: $CI_PROJECT_DIR/.cache/trivy
+  TRIVY_IMAGE: aquasec/trivy:0.69.3
+  DOCKER_IMAGE: docker:28-cli
+
+# Pipelines run for main and for release/version tags.
+# Pushes and merges to other branches start nothing.
+workflow:
+  rules:
+    - if: $CI_COMMIT_TAG
+      variables:
+        IMAGE_TAG: $CI_COMMIT_SHORT_SHA
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      variables:
+        IMAGE_TAG: $CI_COMMIT_SHORT_SHA
+
+default:
+  tags: [vora-server02]
+  # A newer merge into main cancels this pipeline's unfinished checks
+  interruptible: true
+  before_script:
+    - mkdir -p reports
+    # Alpine-based job images (docker:cli): use the runner's mirror for apk, if set
+    - if [ -n "${ALPINE_MIRROR:-}" ] && [ -f /etc/apk/repositories ]; then sed -i "s#dl-cdn.alpinelinux.org#$ALPINE_MIRROR#g" /etc/apk/repositories; fi
+
+.reports: &reports
+  artifacts:
+    when: always
+    expire_in: 7 days
+    paths: [reports/]
+
+.pip_cache: &pip_cache
+  cache:
+    key: pip-$CI_JOB_NAME
+    paths: [.cache/pip]
+
+# ------------------------------------------------------------------- SAST (SonarQube)
+
+sonarqube:
+  stage: sast
+  image: { name: sonarsource/sonar-scanner-cli:latest, entrypoint: [""] }
+  <<: *reports
+  rules:
+    # Only on main branch when SonarQube is configured
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $SONAR_HOST_URL && $SONAR_TOKEN
+  script:
+    - |
+      rc=0
+      sonar-scanner \
+        -Dsonar.projectKey=vora-backend \
+        -Dsonar.projectName="Vora Backend" \
+        -Dsonar.sources=services,shared \
+        -Dsonar.exclusions="**/alembic/versions/**,**/.cache/**,**/reports/**,**/*.pyc,**/__pycache__/**" \
+        -Dsonar.sourceEncoding=UTF-8 \
+        -Dsonar.projectVersion=${IMAGE_TAG} \
+        -Dsonar.qualitygate.wait=true \
+        -Dsonar.host.url=${SONAR_HOST_URL} \
+        -Dsonar.token=${SONAR_TOKEN} > reports/sonar-scanner-debug.log 2>&1 || rc=$?
+
+      # Do not allow any command failure to prevent report generation
+      set +e
+
+      METRICS_URL="${SONAR_HOST_URL}/api/measures/component?component=vora-backend&metricKeys=alert_status,bugs,vulnerabilities,security_hotspots,code_smells,violations,files"
+      AUTH_HEADER="Authorization: Basic $(printf '%s:' "${SONAR_TOKEN}" | base64 2>/dev/null | tr -d '\n')"
+      RESPONSE=""
+      if command -v curl >/dev/null 2>&1; then
+        RESPONSE=$(curl -s -H "$AUTH_HEADER" "$METRICS_URL" 2>/dev/null || echo "")
+      fi
+      if [ -z "$RESPONSE" ] && command -v wget >/dev/null 2>&1; then
+        RESPONSE=$(wget -qO- --header="$AUTH_HEADER" "$METRICS_URL" 2>/dev/null || wget -qO- --header="Authorization: Bearer ${SONAR_TOKEN}" "$METRICS_URL" 2>/dev/null || echo "")
+      fi
+
+      ALERT_STATUS=$(printf '%s\n' "$RESPONSE" | grep -o '"metric":"alert_status","value":"[^"]*"' 2>/dev/null | sed 's/.*"value":"\([^"]*\)".*/\1/' || echo "")
+      BUGS=$(printf '%s\n' "$RESPONSE" | grep -o '"metric":"bugs","value":"[^"]*"' 2>/dev/null | sed 's/.*"value":"\([^"]*\)".*/\1/' || echo 0)
+      VULNS=$(printf '%s\n' "$RESPONSE" | grep -o '"metric":"vulnerabilities","value":"[^"]*"' 2>/dev/null | sed 's/.*"value":"\([^"]*\)".*/\1/' || echo 0)
+      HOTSPOTS=$(printf '%s\n' "$RESPONSE" | grep -o '"metric":"security_hotspots","value":"[^"]*"' 2>/dev/null | sed 's/.*"value":"\([^"]*\)".*/\1/' || echo 0)
+      SMELLS=$(printf '%s\n' "$RESPONSE" | grep -o '"metric":"code_smells","value":"[^"]*"' 2>/dev/null | sed 's/.*"value":"\([^"]*\)".*/\1/' || echo 0)
+      ISSUES=$(printf '%s\n' "$RESPONSE" | grep -o '"metric":"violations","value":"[^"]*"' 2>/dev/null | sed 's/.*"value":"\([^"]*\)".*/\1/' || echo 0)
+      FILES=$(printf '%s\n' "$RESPONSE" | grep -o '"metric":"files","value":"[^"]*"' 2>/dev/null | sed 's/.*"value":"\([^"]*\)".*/\1/' || echo 0)
+
+      case "$BUGS" in ''|*[!0-9]*) BUGS=0 ;; esac
+      case "$VULNS" in ''|*[!0-9]*) VULNS=0 ;; esac
+      case "$HOTSPOTS" in ''|*[!0-9]*) HOTSPOTS=0 ;; esac
+      case "$SMELLS" in ''|*[!0-9]*) SMELLS=0 ;; esac
+      case "$ISSUES" in ''|*[!0-9]*) ISSUES=0 ;; esac
+      case "$FILES" in ''|*[!0-9]*) FILES=0 ;; esac
+
+      {
+        echo "================================================================================"
+        echo "                    SONARQUBE CODE ANALYSIS REPORT (Vora Backend)               "
+        echo "================================================================================"
+        echo ""
+        echo "1. SUMMARY OF METRICS:"
+        echo "--------------------------------------------------------------------------------"
+        if [ "$BUGS" -gt 0 ]; then
+          printf "  • Bugs:                 %-5s  --> ❌ FAILED (Found %s functional bugs)\n" "$BUGS" "$BUGS"
+        else
+          printf "  • Bugs:                 %-5s  --> ✅ PASSED (0 bugs detected)\n" "$BUGS"
+        fi
+
+        if [ "$VULNS" -gt 0 ]; then
+          printf "  • Vulnerabilities:      %-5s  --> ❌ FAILED (Found %s security vulnerabilities)\n" "$VULNS" "$VULNS"
+        else
+          printf "  • Vulnerabilities:      %-5s  --> ✅ PASSED (0 security vulnerabilities)\n" "$VULNS"
+        fi
+
+        if [ "$HOTSPOTS" -gt 0 ]; then
+          printf "  • Security Hotspots:    %-5s  --> ⚠️  REVIEW NEEDED (%s sensitive security areas to review)\n" "$HOTSPOTS" "$HOTSPOTS"
+        else
+          printf "  • Security Hotspots:    %-5s  --> ✅ PASSED (0 unreviewed hotspots)\n" "$HOTSPOTS"
+        fi
+
+        printf "  • Code Smells:          %-5s  --> ℹ️  INFO (Maintainability & clean-code improvements)\n" "$SMELLS"
+        printf "  • Total Issues:         %-5s  --> ℹ️  Total problems discovered in codebase\n" "$ISSUES"
+        printf "  • Files Analyzed:       %-5s  --> ℹ️  Total source code files scanned\n" "$FILES"
+        echo ""
+        echo "================================================================================"
+        echo "2. AUDIT STATUS & FINDINGS:"
+        echo "--------------------------------------------------------------------------------"
+        if [ "$rc" -ne 0 ] || [ "$ALERT_STATUS" = "ERROR" ] || [ "$BUGS" -gt 0 ] || [ "$VULNS" -gt 0 ]; then
+          echo "Status: ❌ QUALITY GATE FAILED (Pipeline blocked)"
+          echo ""
+          echo "SonarQube Quality Gate did not pass (status: ${ALERT_STATUS:-ERROR}, exit code: $rc)."
+          if [ "$BUGS" -gt 0 ]; then
+            echo ""
+            echo "  [BUGS: $BUGS Found]"
+            echo "  These are coding errors, unhandled conditions, or invalid logic that can"
+            echo "  cause backend endpoints to crash or return unexpected errors."
+          fi
+          if [ "$VULNS" -gt 0 ]; then
+            echo ""
+            echo "  [SECURITY VULNERABILITIES: $VULNS Found]"
+            echo "  These are security flaws (e.g. OWASP vulnerabilities, unsafe operations)"
+            echo "  that expose the application to potential security risks."
+          fi
+          echo ""
+          echo "================================================================================"
+          echo "3. HOW TO FIX:"
+          echo "--------------------------------------------------------------------------------"
+          echo "Open this direct dashboard link in your browser to see the exact code lines:"
+          echo ""
+          echo "👉  ${SONAR_HOST_URL}/dashboard?id=vora-backend"
+          echo ""
+          echo "Steps:"
+          echo "  1. Click the 'Issues' tab."
+          echo "  2. Click on each Bug and Vulnerability to see the exact line number and fix."
+        else
+          echo "Status: ✅ PASSED"
+          echo "All code quality and security thresholds have been satisfied!"
+        fi
+        echo "================================================================================"
+      } | tee reports/sonarqube-report.txt
+
+      if [ "$rc" -ne 0 ] || [ "$ALERT_STATUS" = "ERROR" ] || [ "$BUGS" -gt 0 ] || [ "$VULNS" -gt 0 ]; then
+        echo ""
+        echo "--- Last 40 lines of sonar-scanner-debug.log ---"
+        tail -n 40 reports/sonar-scanner-debug.log || true
+        [ "$rc" -ne 0 ] && exit "$rc" || exit 1
+      fi
+      exit 0
+
+# ------------------------------------------------------------------- LINT
+
+ruff:
+  stage: lint
+  image: python:3.13-slim
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  <<: [*reports, *pip_cache]
+  script:
+    - pip install --quiet ruff
+    - rc=0; ruff check . --output-format=concise > reports/ruff.txt 2>&1 || rc=$?
+    - cat reports/ruff.txt; exit $rc
+
+mypy:
+  stage: lint
+  image: python:3.13-slim
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  <<: *reports
+  # pip downloads + mypy's incremental cache: repeat runs only re-check changed files
+  cache:
+    key: mypy
+    paths: [.cache/pip, .cache/mypy]
+  script:
+    - pip install --quiet mypy -e shared
+    # Every service has its own top-level "app" package, so check them one by one
+    # (one cache directory per package so their "app" modules don't collide)
+    - |
+      rc=0
+      (cd shared && mypy --config-file ../pyproject.toml --cache-dir "$CI_PROJECT_DIR/.cache/mypy/shared" vora_shared) > reports/mypy.txt 2>&1 || rc=1
+      for svc in services/*/; do
+        name=$(basename "$svc")
+        echo "=== $svc" >> reports/mypy.txt
+        (cd "$svc" && mypy --config-file ../../pyproject.toml --cache-dir "$CI_PROJECT_DIR/.cache/mypy/$name" app) >> reports/mypy.txt 2>&1 || rc=1
+      done
+      cat reports/mypy.txt
+      exit $rc
+
+hadolint:
+  stage: lint
+  image: hadolint/hadolint:latest-debian
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  <<: *reports
+  script:
+    - rc=0; hadolint --config .hadolint.yaml Dockerfile > reports/hadolint.txt 2>&1 || rc=$?
+    - cat reports/hadolint.txt; exit $rc
+
+# ------------------------------------------------------------------- SCAN
+
+trivy_fs:
+  stage: scan
+  image: { name: $TRIVY_IMAGE, entrypoint: [""] }
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  <<: *reports
+  cache:
+    key: trivy-db
+    paths: [.cache/trivy]
+  script:
+    - trivy fs --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --output reports/trivy-fs.txt . || { cat reports/trivy-fs.txt; exit 1; }
+    - cat reports/trivy-fs.txt
+
+# ------------------------------------------------------------------- SECURITY
+
+bandit:
+  stage: security
+  image: python:3.13-slim
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  <<: [*reports, *pip_cache]
+  script:
+    - pip install --quiet bandit
+    # medium+ severity and confidence; alembic migrations are generated code
+    - rc=0; bandit -r services shared -x '*/alembic/versions/*' -ll -ii -f txt -o reports/bandit.txt || rc=$?
+    - cat reports/bandit.txt; exit $rc
+
+checkov:
+  stage: security
+  image: { name: bridgecrew/checkov:latest, entrypoint: [""] }
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  <<: *reports
+  script:
+    - rc=0; checkov -d . --framework dockerfile --compact --quiet > reports/checkov.txt 2>&1 || rc=$?
+    - cat reports/checkov.txt; exit $rc
+
+gitleaks:
+  stage: security
+  image: { name: zricethezav/gitleaks:latest, entrypoint: [""] }
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  <<: *reports
+  script:
+    - rc=0; gitleaks dir . --redact --no-banner --report-format json --report-path reports/gitleaks.json > reports/gitleaks.txt 2>&1 || rc=$?
+    - cat reports/gitleaks.txt; exit $rc
+
+semgrep:
+  stage: security
+  image: semgrep/semgrep:latest
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  <<: *reports
+  script:
+    - |
+      rc=0
+
+      semgrep scan \
+        --config p/python \
+        --config p/security-audit \
+        --config p/owasp-top-ten \
+        --severity ERROR \
+        --error \
+        --metrics off \
+        --json \
+        --output reports/semgrep.json \
+        . > reports/semgrep.txt 2>&1 || rc=$?
+
+      echo "========== SEMGREP SCAN SUMMARY =========="
+      cat reports/semgrep.txt
+
+      echo "========== SEMGREP SECURITY FINDINGS =========="
+
+      python3 - <<'PYTHON'
+      import json
+
+      with open("reports/semgrep.json", encoding="utf-8") as report_file:
+          data = json.load(report_file)
+
+      results = data.get("results", [])
+
+      if not results:
+          print("No security findings detected.")
+
+      for index, result in enumerate(results, start=1):
+          print(f"\nFinding {index}")
+          print(f"Rule ID: {result.get('check_id')}")
+          print(f"File: {result.get('path')}")
+          print(f"Line: {result.get('start', {}).get('line')}")
+          print(f"Message: {result.get('extra', {}).get('message')}")
+          print(f"Severity: {result.get('extra', {}).get('severity')}")
+          print("-" * 60)
+      PYTHON
+
+      exit "$rc"
+
+# ------------------------------------------------------------------- BUILD
+
+# Builds every service whose running image is behind this commit
+# (deploy/changed-services.sh compares each image's recorded commit with HEAD, so
+# changes from earlier merges whose pipelines failed are included). A change in
+# services/<name>/ rebuilds just vora-<name>; shared/, Dockerfile or requirements
+# changes rebuild all. Every image is labelled with $CI_COMMIT_SHA.
+# Override from "Run pipeline" with DEPLOY_SERVICES="a b" or DEPLOY_SERVICES=all.
+build:
+  stage: build
+  # only what this job needs from earlier jobs (not every report)
+  dependencies: []
+  image: $DOCKER_IMAGE
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  artifacts:
+    reports:
+      dotenv: build.env
+  script:
+    - apk add --no-cache git > /dev/null
+    - SERVICES=$(sh deploy/changed-services.sh | tr '\n' ' ' | sed 's/[[:space:]]*$//')
+    - echo "Services to build/deploy:${SERVICES:- (none)}"
+    - OLD_BASE=$(docker image inspect -f '{{.Id}}' vora-backend-base:latest 2>/dev/null || true)
+    - docker pull python:3.13-slim > /dev/null
+    - APT_CACHE_BUST=${CI_PIPELINE_ID:-1} REVISION="$CI_COMMIT_SHA" sh deploy/build.sh "$IMAGE_TAG" $SERVICES
+    - NEW_BASE=$(docker image inspect -f '{{.Id}}' "vora-backend-base:$IMAGE_TAG")
+    # Same base as the running deploy -> it was already scanned; trivy_image can skip
+    - if [ "$OLD_BASE" = "$NEW_BASE" ]; then BASE_CHANGED=false; else BASE_CHANGED=true; fi
+    - echo "Base image changed:$BASE_CHANGED"
+    - SERVICES=$(printf '%s' "$SERVICES" | tr '\n' ' ' | sed 's/[[:space:]]*$//' | tr -d '"' | tr -d "'")
+    - printf 'SERVICES=%s\nBASE_CHANGED=%s\n' "$SERVICES" "$BASE_CHANGED" > build.env
+
+# ------------------------------------------------------------------- TEST
+
+# Starts every newly built service image and checks that it loads and answers
+# GET / and GET /health (no database needed). No test files in the repo.
+smoke_test:
+  stage: test
+  # only what this job needs from earlier jobs (not every report)
+  dependencies: [build]
+  image: $DOCKER_IMAGE
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  <<: *reports
+  script:
+    - |
+      SERVICES=$(echo "$SERVICES" | tr -d '"' | tr -d "'")
+      [ -n "$SERVICES" ] || { echo "No service images built in this pipeline - nothing to check."; exit 0; }
+      check='from fastapi.testclient import TestClient
+      from app.main import app
+      c = TestClient(app)
+      for path in ("/", "/health"):
+          r = c.get(path)
+          assert r.status_code == 200, (path, r.status_code, r.text)'
+      rc=0
+      for svc in $SERVICES; do
+        if docker run --rm "vora-$svc:$IMAGE_TAG" python -c "$(printf '%s\n' "$check" | sed 's/^      //')" > "reports/smoke-$svc.txt" 2>&1; then
+          echo "OK   $svc" | tee -a reports/smoke.txt
+        else
+          echo "FAIL $svc" | tee -a reports/smoke.txt
+          cat "reports/smoke-$svc.txt"
+          rc=1
+        fi
+      done
+      exit $rc
+
+# ------------------------------------------------------------------- IMAGE SCAN
+
+# All OS and Python packages live in the shared base; service images only add
+# their own source files, so scanning the base covers every service image.
+trivy_image:
+  stage: image_scan
+  # only what this job needs from earlier jobs (not every report)
+  dependencies: [build]
+  image: { name: $TRIVY_IMAGE, entrypoint: [""] }
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  <<: *reports
+  cache:
+    key: trivy-db
+    paths: [.cache/trivy]
+  script:
+    - if [ "$BASE_CHANGED" = "false" ]; then echo "Base image unchanged since the last deploy (already scanned) - skipping."; exit 0; fi
+    - trivy image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --output reports/trivy-image.txt "vora-backend-base:$IMAGE_TAG" || { cat reports/trivy-image.txt; exit 1; }
+    - cat reports/trivy-image.txt
+
+# ------------------------------------------------------------------- DEPLOY (release tag only)
+
+# Reached only when the main branch pipeline for this commit passed.
+# Recreates changed services using the images already built on main.
+deploy:
+  stage: deploy
+  dependencies: []
+  image: $DOCKER_IMAGE
+  interruptible: false
+  resource_group: vora-production
+  rules:
+    - if: $CI_COMMIT_TAG
+  environment:
+    name: production
+    url: http://10.10.10.102:8100/health
+  script:
+    - apk add --no-cache git curl > /dev/null 2>&1 || apk add --no-cache git > /dev/null
+    - |
+      echo "=========================================================="
+      echo "Verifying Release Tag: $CI_COMMIT_TAG ($CI_COMMIT_SHA)"
+      echo "=========================================================="
+
+      # 1. Verify release commit originates from default branch (main)
+      git fetch origin $CI_DEFAULT_BRANCH --depth=50 >/dev/null 2>&1 || true
+      if ! git merge-base --is-ancestor "$CI_COMMIT_SHA" "origin/$CI_DEFAULT_BRANCH" 2>/dev/null; then
+        echo "ERROR: Tag commit $CI_COMMIT_SHA is not merged into branch '$CI_DEFAULT_BRANCH'." >&2
+        echo "Releases must be created from verified commits on the $CI_DEFAULT_BRANCH branch." >&2
+        exit 1
+      fi
+      echo "✅ Verified: Commit $CI_COMMIT_SHA belongs to $CI_DEFAULT_BRANCH branch history."
+
+      # 2. Wait for main branch pipeline if running/pending; block if any job on main failed
+      if [ -n "${CI_API_V4_URL:-}" ] && [ -n "${CI_JOB_TOKEN:-}" ]; then
+        echo "Checking CI pipeline status on $CI_DEFAULT_BRANCH for $CI_COMMIT_SHA..."
+        API_URL="${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/pipelines?sha=${CI_COMMIT_SHA}&ref=${CI_DEFAULT_BRANCH}&per_page=10"
+        waited=0
+        max_wait=1800
+        while :; do
+          PIPE_RES=$(curl -s --header "JOB-TOKEN: ${CI_JOB_TOKEN}" "$API_URL" 2>/dev/null || echo "")
+          if echo "$PIPE_RES" | grep -q '"status":"success"'; then
+            echo "✅ Verified: Commit $CI_COMMIT_SHA passed all jobs on $CI_DEFAULT_BRANCH."
+            break
+          elif echo "$PIPE_RES" | grep -qE '"status":"(running|pending|created|preparing|waiting_for_resource)"'; then
+            if [ "$waited" -ge "$max_wait" ]; then
+              echo "ERROR: Timed out waiting for $CI_DEFAULT_BRANCH pipeline to finish." >&2
+              exit 1
+            fi
+            echo "⏳ $CI_DEFAULT_BRANCH pipeline is still running/pending... waiting 15s (${waited}s/${max_wait}s)"
+            sleep 15
+            waited=$((waited + 15))
+          else
+            echo "ERROR: Commit $CI_COMMIT_SHA has failed or missing pipeline on $CI_DEFAULT_BRANCH!" >&2
+            echo "Release deployment blocked. Fix the $CI_DEFAULT_BRANCH pipeline before deploying a release." >&2
+            exit 1
+          fi
+        done
+      fi
+    - SERVICES=$(sh deploy/changed-services.sh | tr '\n' ' ' | sed 's/[[:space:]]*$//')
+    - echo "Deploying:${SERVICES:- (no service changes; migrations only)}"
+    - |
+      if [ -n "${ENV_FILE:-}" ]; then
+        echo "Populating shared/.env from ENV_FILE variable..."
+        if [ -f "$ENV_FILE" ]; then
+          cp "$ENV_FILE" shared/.env
+        else
+          printf '%s\n' "$ENV_FILE" > shared/.env
+        fi
+      elif [ -f "${VORA_SECRETS_FILE:-/deploy-config/backend.env}" ]; then
+        echo "Notice: ENV_FILE not set; using host deploy config ${VORA_SECRETS_FILE:-/deploy-config/backend.env}"
+        cp "${VORA_SECRETS_FILE:-/deploy-config/backend.env}" shared/.env
+      else
+        echo "WARNING: Neither ENV_FILE nor /deploy-config/backend.env was found!"
+      fi
+    - sh deploy/up.sh "$IMAGE_TAG" $SERVICES
+
+# ------------------------------------------------------------------- VERIFY
+
+healthcheck:
+  stage: verify
+  # only what this job needs from earlier jobs (not every report)
+  dependencies: []
+  image: $DOCKER_IMAGE
+  interruptible: false
+  rules:
+    - if: $CI_COMMIT_TAG
+  <<: *reports
+  script:
+    - apk add --no-cache git > /dev/null
+    - |
+      test "$(docker inspect -f '{{.State.ExitCode}}' vora-migrate)" = "0" || { docker logs vora-migrate; exit 1; }
+      containers=$(docker ps --filter label=com.docker.compose.project=vora-backend --filter health=starting --filter health=healthy --filter health=unhealthy --format '{{.Names}}')
+      deadline=$(( $(date +%s) + 300 ))
+      for c in $containers; do
+        while :; do
+          status=$(docker inspect -f '{{.State.Health.Status}}' "$c")
+          [ "$status" = "healthy" ] && { echo "OK   $c" | tee -a reports/healthcheck.txt; break; }
+          if [ "$status" = "unhealthy" ] || [ "$(date +%s)" -gt "$deadline" ]; then
+            echo "FAIL $c ($status)" | tee -a reports/healthcheck.txt
+            docker logs --tail 50 "$c"
+            exit 1
+          fi
+          sleep 5
+        done
+      done
+    # The server must now run exactly this commit's code: every container uses the
+    # current vora-<service>:latest image, and no image is behind this commit.
+    - |
+      stale=""
+      for d in services/*/; do
+        svc=$(basename "$d")
+        running=$(docker inspect -f '{{.Image}}' "vora-$svc" 2>/dev/null || echo none)
+        latest=$(docker image inspect -f '{{.Id}}' "vora-$svc:latest" 2>/dev/null || echo missing)
+        [ "$running" = "$latest" ] || stale="$stale $svc(container-not-on-latest-image)"
+      done
+      behind=$(DEPLOY_SERVICES= sh deploy/changed-services.sh)
+      [ -z "$behind" ] || stale="$stale $behind"
+      if [ -n "$stale" ]; then
+        echo "FAIL: server is not running ${CI_COMMIT_TAG:-commit $CI_COMMIT_SHORT_SHA} for:$stale" | tee -a reports/healthcheck.txt
+        exit 1
+      fi
+      echo "OK: all backend services run ${CI_COMMIT_TAG:-commit $CI_COMMIT_SHORT_SHA}" | tee -a reports/healthcheck.txt
+    # Data one service writes and another reads (activity log, uploads) must be on
+    # the shared volumes, not inside a single container.
+    - |
+      unshared=""
+      for d in services/*/; do
+        svc=$(basename "$d")
+        mounts=$(docker inspect -f '{{range .Mounts}}{{.Name}}:{{.Destination}} {{end}}' "vora-$svc")
+        for m in vora-activity-logs:/app/shared/logs vora-uploads:/app/shared/uploads; do
+          case " $mounts " in *" $m "*) ;; *) unshared="$unshared $svc($m)";; esac
+        done
+        docker exec "vora-$svc" test -w /app/shared/logs || unshared="$unshared $svc(logs-not-writable)"
+      done
+      if [ -n "$unshared" ]; then
+        echo "FAIL: shared data volume missing or not writable for:$unshared" | tee -a reports/healthcheck.txt
+        exit 1
+      fi
+      echo "OK: all backend services share the activity log and uploads volumes" | tee -a reports/healthcheck.txt

@@ -1,0 +1,40 @@
+# ============================================
+# Local Gateway
+# ============================================
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Node
+node_modules/
+npm-debug.log*
+
+# Build
+dist/
+build/
+
+# Environment
+.env.local
+
+# Logs
+logs/
+*.log
+
+# IDE
+.vscode/
+!.vscode/settings.json
+.idea/
+
+# Temporary
+*.tmp
+*.bak
+
+# OS
+.DS_Store
+
+# Test code stays local only (never committed)
+tests/

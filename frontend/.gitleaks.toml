@@ -1,0 +1,11 @@
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Global allowlist for env and build files"
+paths = [
+    '''(^|[/\\])\.env(\..+)?$''',
+    '''pnpm-lock\.yaml$''',
+    '''node_modules''',
+    '''reports[/\\]'''
+]

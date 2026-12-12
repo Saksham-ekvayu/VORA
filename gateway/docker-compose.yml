@@ -1,0 +1,34 @@
+# API gateway in front of the backend services (deployed from the backend repo).
+# Both stacks share the external "vora-shared-network".
+name: vora-gateway
+
+services:
+  gateway:
+    image: vora-gateway:${IMAGE_TAG:-latest}
+    container_name: vora-gateway
+    restart: unless-stopped
+    environment:
+      SERVICE_NAME: gateway
+      PORT: "8000"
+      AUTH_SERVICE_URL: http://vora-authentication-service:7001
+      PROFILE_SERVICE_URL: http://vora-profile-service:7002
+      DASHBOARD_SERVICE_URL: http://vora-dashboard-service:7003
+      FRAMEWORK_CATEGORY_SERVICE_URL: http://vora-framework-category-service:7004
+      FRAMEWORK_SERVICE_URL: http://vora-framework-service:7005
+      DEPLOYMENT_FRAMEWORK_SERVICE_URL: http://vora-deployment-framework-service:7006
+      EXTRACT_CONTROLS_SERVICE_URL: http://vora-extract-controls-service:7007
+      COMPLIANCE_AGENT_SERVICE_URL: http://vora-compliance-agent-service:7008
+      AI_ANALYSIS_SERVICE_URL: http://vora-ai-analysis-service:7009
+      EVIDENCE_COLLECTOR_SERVICE_URL: http://vora-evidence-collector-service:7010
+      NOTIFICATION_SERVICE_URL: http://vora-notification-service:7011
+    ports:
+      - "${GATEWAY_HOST_PORT:-8000}:8000"
+    networks: [vora]
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+networks:
+  vora:
+    name: vora-shared-network
+    external: true

@@ -1,0 +1,6 @@
+failure-threshold: warning
+ignored:
+  # Pinning Debian/pip package versions in the image is handled by the
+  # base-image tag and requirements files, not inline in the Dockerfile.
+  - DL3008
+  - DL3013

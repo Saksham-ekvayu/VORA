@@ -1,0 +1,17 @@
+**/.env
+**/.env.*
+**/.venv
+**/venv
+**/__pycache__
+**/*.pyc
+**/logs
+**/*.log
+**/.mypy_cache
+**/.ruff_cache
+**/.pytest_cache
+shared/uploads
+reports
+.git
+.gitlab-ci.yml
+docker-compose.yml
+deploy

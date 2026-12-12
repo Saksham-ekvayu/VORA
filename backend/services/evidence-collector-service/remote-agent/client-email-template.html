@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <title>Security Monitoring Setup</title>
+</head>
+<body style="margin:0;padding:0;background-color:#f4f5f7;font-family:Arial,Helvetica,sans-serif;">
+  <div style="background-color:#f4f5f7;padding:24px 0;">
+    <div style="width:100%;max-width:600px;margin:0 auto;background-color:#ffffff;border-radius:8px;overflow:hidden;">
+      <div style="background-color:#1a2b4c;padding:24px 32px;">
+        <span style="color:#ffffff;font-size:20px;font-weight:bold;">Security Monitoring Setup</span>
+      </div>
+      <div style="padding:32px;">
+              <p style="font-size:15px;color:#333333;line-height:1.5;margin:0 0 16px;">Hi {{clientName}},</p>
+
+              <p style="font-size:15px;color:#333333;line-height:1.5;margin:0 0 16px;">
+                As part of your security compliance monitoring, we need to register your Windows machine(s)
+                so we can check their security configuration against our compliance standard
+                (ISO/IEC 27001) on an ongoing basis.
+              </p>
+
+              <p style="font-size:15px;color:#333333;line-height:1.5;margin:0 0 24px;">
+                This is a <strong>one-time, 2-minute step</strong> — nothing further will be required after this.
+              </p>
+
+              <div style="text-align:center;padding:8px 0 24px;margin-bottom:24px;">
+                <a href="{{downloadUrl}}" style="background-color:#2563eb;color:#ffffff;text-decoration:none;font-size:15px;font-weight:bold;padding:14px 28px;border-radius:6px;display:inline-block;">
+                  Download Security Agent
+                </a>
+              </div>
+
+              <p style="font-size:13px;color:#555555;line-height:1.5;margin:0 0 6px;">
+                If the button does not start a download, copy the link below, paste it into your browser's address bar, and press Enter:
+              </p>
+              <p style="font-size:13px;line-height:1.5;margin:0 0 24px;word-break:break-all;">
+                <a href="{{downloadUrl}}" style="color:#2563eb;">{{downloadUrl}}</a>
+              </p>
+
+              <p style="font-size:15px;color:#333333;line-height:1.5;margin:0 0 8px;"><strong>Steps (just like installing any regular software):</strong></p>
+              <ol style="font-size:15px;color:#333333;line-height:1.7;margin:0 0 24px;padding-left:20px;">
+                <li>Click the button above to download the installer</li>
+                <li>Open your <strong>Downloads</strong> folder, <strong>right-click</strong> the downloaded file and choose <strong>Run as administrator</strong></li>
+                <li>If Windows asks "Do you want to allow this app to make changes?", click <strong>Yes</strong></li>
+                <li>Wait for the window to finish and close on its own</li>
+              </ol>
+
+              <p style="font-size:15px;color:#333333;line-height:1.5;margin:0 0 8px;">
+                If you aren't an administrator on this computer, please forward this email to your IT team
+                so they can run the installer for you. Without administrator rights some checks can't be read
+                and will be reported as "unknown".
+              </p>
+              <p style="font-size:15px;color:#333333;line-height:1.5;margin:0 0 24px;">That's it — no further action is needed.</p>
+
+              <div style="background-color:#f4f5f7;border-radius:6px;margin-bottom:16px;padding:16px 20px;font-size:13px;color:#555555;line-height:1.5;">
+                    <strong>What is collected</strong> (about once a day, sent to our monitoring system):
+                    <ul style="margin:8px 0 0;padding-left:18px;">
+                      <li><strong>Device:</strong> computer name, serial number, make and model, Windows version, last restart</li>
+                      <li><strong>Protection:</strong> disk encryption, firewall, antivirus status and detections, screen-lock and password policy, Windows Update status</li>
+                      <li><strong>Configuration:</strong> security settings, open network ports, which TLS versions are enabled, clock synchronisation</li>
+                      <li><strong>Accounts:</strong> local user names, who has administrator rights, and when each account last signed in</li>
+                      <li><strong>Software and USB:</strong> the list of installed programs, and the model of any connected USB storage</li>
+                      <li><strong>Network:</strong> network adapter names, IP and MAC addresses, Wi-Fi security type, DNS servers, whether a VPN is active</li>
+                      <li><strong>Security events (last 24 hours):</strong> failed sign-ins (with the account name and source address), account lock-outs, new accounts, and administrator-group changes</li>
+                    </ul>
+              </div>
+
+              <div style="background-color:#f4f5f7;border-radius:6px;margin-bottom:24px;padding:16px 20px;font-size:13px;color:#555555;line-height:1.5;">
+                    <strong>What is not collected, and what this does not do:</strong> it does not read your documents,
+                    emails, passwords, browsing history or screen. It does not record keystrokes. It does not turn on
+                    remote desktop or give anyone remote access to your computer, and it does not install anything else.
+                    The data is used to check compliance.
+              </div>
+
+              <p style="font-size:15px;color:#333333;line-height:1.5;margin:0 0 8px;">
+                Please complete this on each machine you'd like us to monitor.
+              </p>
+              <p style="font-size:15px;color:#333333;line-height:1.5;margin:0 0 24px;">
+                If you run into any issues, please reply to this email and we'll assist directly.
+              </p>
+
+              <p style="font-size:15px;color:#333333;line-height:1.5;margin:0;">
+                Thank you,<br/>{{senderName}}<br/>{{companyName}}
+              </p>
+      </div>
+      <div style="padding:16px 32px;background-color:#f4f5f7;">
+        <p style="font-size:12px;color:#888888;margin:0;">© {{currentYear}} {{companyName}}. This is an automated setup message.</p>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

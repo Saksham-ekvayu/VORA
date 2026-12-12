@@ -1,0 +1,27 @@
+# ============================================
+# Development Scripts
+# ============================================
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Logs
+logs/
+*.log
+
+# Environment
+.env
+.env.local
+
+# Temporary
+*.tmp
+*.bak
+test_batch/test_reports/*
+!test_batch/test_reports/.gitkeep
+
+# OS
+.DS_Store

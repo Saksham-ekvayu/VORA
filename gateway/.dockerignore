@@ -1,0 +1,13 @@
+.env
+.env.*
+!.env.example
+.venv
+venv
+__pycache__
+*.pyc
+logs
+*.log
+reports
+.git
+.gitlab-ci.yml
+docker-compose.yml
